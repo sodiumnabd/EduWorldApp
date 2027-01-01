@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile and learning preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Learner display name." },
+        "email": { "type": "string", "description": "Google account email (owner/admin access only)." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL." },
+        "activeCourseId": { "type": "string", "description": "Currently selected enrolled course ID for Home Course Switcher." },
+        "completedLessonIds": { "type": "array", "description": "Bounded list of completed lesson document IDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "email", "completedLessonIds", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Top-level admin-managed course in EduWorld.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "instructor": { "type": "string", "description": "Optional legacy field." },
+        "orderIndex": { "type": "integer", "description": "Optional display ordering index." },
+        "isPaid": { "type": "boolean", "description": "Whether the course requires a Google Play purchase." },
+        "priceLabel": { "type": "string", "description": "Display price string (e.g., Free, $9.99)." },
+        "playProductId": { "type": "string", "description": "Google Play Console one-time product ID." },
+        "bannerKey": { "type": "string", "enum": ["science", "math", "humanities", "general"] },
+        "subjectCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "description", "bannerKey", "subjectCount", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Admin-added subject inside a course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "description", "iconKey", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "SubSubject": {
+      "title": "SubSubject",
+      "description": "Admin-added sub-subject inside a subject.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "subjectId", "title", "summary", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Admin-added chapter inside a sub-subject.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subSubjectId": { "type": "string" },
+        "chapterNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "overview": { "type": "string" },
+        "term": { "type": "string", "enum": ["HALF_YEARLY", "ANNUAL"], "description": "Academic term this chapter appears under." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "subjectId", "subSubjectId", "chapterNumber", "title", "overview", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Video card and structured study notes scoped to Half-Yearly or Annual term.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subSubjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "term": { "type": "string", "enum": ["HALF_YEARLY", "ANNUAL"] },
+        "title": { "type": "string" },
+        "instructor": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "videoUrl": { "type": "string" },
+        "links": { "type": "array", "description": "Bounded list (max 40) of admin-added class links (VIDEO, PDF, WEB)." },
+        "notePoints": { "type": "array", "description": "Bounded list (max 100) of structured Study Notes bullet points." },
+        "summary": { "type": "string" },
+        "notesText": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "subjectId", "subSubjectId", "chapterId", "term", "title", "durationMinutes", "summary", "notesText", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Interactive MCQ exam scoped to Half-Yearly or Annual term.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subSubjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "term": { "type": "string", "enum": ["HALF_YEARLY", "ANNUAL"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "questions": { "type": "array", "description": "Bounded list (max 50) of MCQ items." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "subjectId", "subSubjectId", "chapterId", "term", "title", "description", "durationMinutes", "questions", "createdAt", "updatedAt"]
+    },
+    "ChapterQna": {
+      "title": "ChapterQna",
+      "description": "Admin-authored official Q&A pairs inside a chapter.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subSubjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "term": { "type": "string", "enum": ["HALF_YEARLY", "ANNUAL"] },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "subjectId", "subSubjectId", "chapterId", "term", "question", "answer", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Links an authenticated student to an enrolled course.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "purchaseToken": { "type": "string" },
+        "playProductId": { "type": "string" },
+        "pricePaidLabel": { "type": "string" },
+        "enrolledAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "courseId", "courseTitle", "enrolledAt"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Saved MCQ exam result scoped to a learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "courseId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subSubjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "term": { "type": "string", "enum": ["HALF_YEARLY", "ANNUAL"] },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "examId", "examTitle", "courseId", "subjectId", "subSubjectId", "chapterId", "term", "score", "totalQuestions", "submittedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Global or chapter-scoped Q&A post with optional admin answer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "term": { "type": "string", "enum": ["HALF_YEARLY", "ANNUAL"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "answerText": { "type": "string" },
+        "answeredByName": { "type": "string" },
+        "answeredByAdmin": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "answeredByAdmin", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile keyed by Auth UID."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Read-only admin marker documents keyed by Auth UID."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Admin-managed courses catalog."
+    },
+    "/courses/{courseId}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Subjects inside a course."
+    },
+    "/courses/{courseId}/subjects/{subjectId}/subSubjects/{subSubjectId}": {
+      "schema": { "$ref": "#/entities/SubSubject" },
+      "description": "Sub-subjects inside a subject."
+    },
+    "/courses/{courseId}/subjects/{subjectId}/subSubjects/{subSubjectId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "Chapters inside a sub-subject."
+    },
+    "/courses/{courseId}/subjects/{subjectId}/subSubjects/{subSubjectId}/chapters/{chapterId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Classes (video cards and notes) inside a chapter for Half-Yearly or Annual term."
+    },
+    "/courses/{courseId}/subjects/{subjectId}/subSubjects/{subSubjectId}/chapters/{chapterId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Interactive timed MCQ exams inside a chapter for Half-Yearly or Annual term."
+    },
+    "/courses/{courseId}/subjects/{subjectId}/subSubjects/{subSubjectId}/chapters/{chapterId}/chapterQna/{qnaId}": {
+      "schema": { "$ref": "#/entities/ChapterQna" },
+      "description": "Admin-authored official Q&A pairs inside a chapter."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Per-user course enrollments."
+    },
+    "/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Per-user exam submission records."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Global and chapter-scoped Q&A threads."
+    }
+  }
+}

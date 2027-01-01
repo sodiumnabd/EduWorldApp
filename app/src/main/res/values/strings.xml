@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">EduWorld</string>
+    <string name="tagline">Structured learning for every term</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_courses">Courses</string>
+    <string name="nav_qna">Q&amp;A</string>
+    <string name="term_half_yearly">Half-Yearly</string>
+    <string name="term_annual">Annual</string>
+    <string name="tab_classes">Classes</string>
+    <string name="tab_exam">Exam</string>
+    <string name="tab_qna">Question &amp; Ans</string>
+    <string name="explore_courses">Explore Courses</string>
+    <string name="my_subjects">Your Subjects</string>
+    <string name="admin_panel">Admin Panel</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="ask_question">Ask Question</string>
+    <string name="enroll">Enroll</string>
+    <string name="enrolled">Enrolled</string>
+    <string name="open_course">Continue</string>
+    <string name="search_courses_hint">Search courses, categories, or instructors</string>
+    <string name="load_starter_curriculum">Load Starter Curriculum</string>
+    <string name="profile_title">Profile</string>
+</resources>
