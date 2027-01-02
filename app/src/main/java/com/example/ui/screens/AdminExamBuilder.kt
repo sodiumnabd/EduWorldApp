@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AcademicTerm
 import com.example.data.Exam
 import com.example.data.McqQuestion
-import com.example.ui.components.EduMotion
+import com.example.data.SubChapter
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.EmeraldSuccessContainer
 import java.util.UUID
@@ -112,9 +112,11 @@ private data class DraftMcqItem(
 @Composable
 fun McqExamBuilderScreen(
     defaultTerm: AcademicTerm,
+    subChapters: List<SubChapter> = emptyList(),
+    defaultSubChapterId: String = "",
     initialExam: Exam? = null,
     onDismiss: () -> Unit,
-    onSave: (term: AcademicTerm, title: String, description: String, durationMinutes: Int, questions: List<McqQuestion>) -> Unit,
+    onSave: (term: AcademicTerm, subChapterId: String, title: String, description: String, durationMinutes: Int, questions: List<McqQuestion>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onDismiss)
@@ -122,6 +124,12 @@ fun McqExamBuilderScreen(
     val isEdit = initialExam != null
     var selectedTerm by remember(initialExam?.id) {
         mutableStateOf(initialExam?.academicTerm ?: defaultTerm)
+    }
+    var selectedSubChapterId by remember(initialExam?.id, defaultSubChapterId) {
+        mutableStateOf(initialExam?.subChapterId ?: defaultSubChapterId)
+    }
+    val termSubChapters = remember(subChapters, selectedTerm) {
+        subChapters.filter { it.academicTerm == selectedTerm }
     }
     var title by remember(initialExam?.id) { mutableStateOf(initialExam?.title.orEmpty()) }
     var description by remember(initialExam?.id) { mutableStateOf(initialExam?.description.orEmpty()) }
@@ -182,6 +190,7 @@ fun McqExamBuilderScreen(
                                     validationMessage = null
                                     onSave(
                                         selectedTerm,
+                                        selectedSubChapterId,
                                         title.trim(),
                                         description.trim(),
                                         durInt,
@@ -221,12 +230,22 @@ fun McqExamBuilderScreen(
                                     AcademicTerm.entries.forEach { term ->
                                         FilterChip(
                                             selected = selectedTerm == term,
-                                            onClick = { selectedTerm = term },
+                                            onClick = {
+                                                selectedTerm = term
+                                                if (subChapters.none { it.id == selectedSubChapterId && it.academicTerm == term }) {
+                                                    selectedSubChapterId = ""
+                                                }
+                                            },
                                             label = { Text(term.label) },
                                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                         )
                                     }
                                 }
+                                SubChapterPickerRow(
+                                    subChapters = termSubChapters,
+                                    selectedSubChapterId = selectedSubChapterId,
+                                    onSelect = { selectedSubChapterId = it }
+                                )
                                 OutlinedTextField(
                                     value = title,
                                     onValueChange = { title = it; validationMessage = null },
@@ -342,8 +361,7 @@ fun McqExamBuilderScreen(
                                 if (expandedUid == item.uid) {
                                     expandedUid = drafts.getOrNull(idx.coerceAtMost(drafts.lastIndex))?.uid
                                 }
-                            },
-                            modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                            }
                         )
                     }
 

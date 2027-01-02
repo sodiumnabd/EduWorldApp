@@ -648,6 +648,136 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    // --- Sub-Chapters (inside Chapter, under Half-Yearly / Annual) ---
+    private fun subChaptersRef(courseId: String, subjectId: String, subSubjectId: String, chapterId: String) =
+        chaptersRef(courseId, subjectId, subSubjectId).document(chapterId).collection("subChapters")
+
+    fun observeSubChapters(
+        uid: String,
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String
+    ): Flow<List<SubChapter>> = flow {
+        require(uid.isNotBlank() && chapterId.isNotBlank())
+        val path = "courses/$courseId/subjects/$subjectId/subSubjects/$subSubjectId/chapters/$chapterId/subChapters"
+        emitAll(
+            subChaptersRef(courseId, subjectId, subSubjectId, chapterId)
+                .orderBy("orderIndex", Query.Direction.ASCENDING)
+                .snapshots()
+                .map { snap -> snap.toObjects(SubChapter::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .handleStreamError(OperationType.LIST, path, uid)
+        )
+    }
+
+    suspend fun saveSubChapter(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        subChapterId: String?,
+        term: AcademicTerm,
+        title: String,
+        overview: String,
+        orderIndex: Int
+    ): Result<String> {
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 2 || cleanTitle.length > 160) {
+            return Result.failure(IllegalArgumentException("Sub-chapter title must be 2–160 characters."))
+        }
+        val ref = if (subChapterId.isNullOrBlank()) {
+            subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document()
+        } else {
+            subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document(subChapterId)
+        }
+        return try {
+            requireUserId()
+            if (subChapterId.isNullOrBlank()) {
+                ref.set(
+                    mapOf(
+                        "courseId" to courseId,
+                        "subjectId" to subjectId,
+                        "subSubjectId" to subSubjectId,
+                        "chapterId" to chapterId,
+                        "term" to term.storageKey,
+                        "title" to cleanTitle,
+                        "overview" to overview.trim().take(800),
+                        "orderIndex" to orderIndex.coerceIn(0, 500),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.update(
+                    mapOf(
+                        "term" to term.storageKey,
+                        "title" to cleanTitle,
+                        "overview" to overview.trim().take(800),
+                        "orderIndex" to orderIndex.coerceIn(0, 500),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(ref.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun swapSubChapterOrder(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        first: SubChapter,
+        second: SubChapter,
+        firstNewOrder: Int,
+        secondNewOrder: Int
+    ): Result<Unit> {
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            batch.update(
+                subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document(first.id),
+                mapOf("orderIndex" to firstNewOrder.coerceIn(0, 500), "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.update(
+                subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document(second.id),
+                mapOf("orderIndex" to secondNewOrder.coerceIn(0, 500), "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "subChapters")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSubChapter(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        subChapterId: String
+    ): Result<Unit> {
+        val ref = subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document(subChapterId)
+        return try {
+            requireUserId()
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
     // --- Lessons (Classes + Notes) ---
     private fun lessonsRef(courseId: String, subjectId: String, subSubjectId: String, chapterId: String) =
         chaptersRef(courseId, subjectId, subSubjectId).document(chapterId).collection("lessons")
@@ -684,7 +814,8 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         notesText: String,
         links: List<ClassLink>,
         notePoints: List<String>,
-        orderIndex: Int
+        orderIndex: Int,
+        subChapterId: String = ""
     ): Result<String> {
         val cleanTitle = title.trim()
         if (cleanTitle.length < 2 || cleanTitle.length > 160) return Result.failure(IllegalArgumentException("Class title must be 2–160 characters."))
@@ -707,13 +838,15 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
             val derivedNotesText = notesText.trim().ifBlank { cleanPoints.joinToString("\n") }.take(12000)
             val primaryVideo = videoUrl?.trim()?.takeIf { it.isNotBlank() }?.take(500)
                 ?: links.firstOrNull { it.linkType == ClassLinkType.VIDEO && it.url.isNotBlank() }?.url?.trim()?.take(500)
+            val cleanSubChapterId = subChapterId.trim().take(128)
 
             if (lessonId.isNullOrBlank()) {
-                val payload = mapOf(
+                val payload = mutableMapOf<String, Any?>(
                     "courseId" to courseId,
                     "subjectId" to subjectId,
                     "subSubjectId" to subSubjectId,
                     "chapterId" to chapterId,
+                    "subChapterId" to cleanSubChapterId,
                     "term" to term.storageKey,
                     "title" to cleanTitle,
                     "durationMinutes" to durationMinutes.coerceIn(1, 600),
@@ -729,6 +862,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
                 ref.set(payload).await()
             } else {
                 val updates = mutableMapOf<String, Any>(
+                    "subChapterId" to cleanSubChapterId,
                     "term" to term.storageKey,
                     "title" to cleanTitle,
                     "durationMinutes" to durationMinutes.coerceIn(1, 600),
@@ -833,12 +967,14 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         term: AcademicTerm,
         question: String,
         answer: String,
-        orderIndex: Int
+        orderIndex: Int,
+        subChapterId: String = ""
     ): Result<String> {
         val cleanQ = question.trim()
         val cleanA = answer.trim()
         if (cleanQ.length < 2 || cleanQ.length > 500) return Result.failure(IllegalArgumentException("Question must be 2–500 characters."))
         if (cleanA.length < 2 || cleanA.length > 4000) return Result.failure(IllegalArgumentException("Answer must be 2–4000 characters."))
+        val cleanSubChapterId = subChapterId.trim().take(128)
         val ref = if (qnaId.isNullOrBlank()) chapterQnaRef(courseId, subjectId, subSubjectId, chapterId).document()
         else chapterQnaRef(courseId, subjectId, subSubjectId, chapterId).document(qnaId)
         return try {
@@ -850,6 +986,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
                         "subjectId" to subjectId,
                         "subSubjectId" to subSubjectId,
                         "chapterId" to chapterId,
+                        "subChapterId" to cleanSubChapterId,
                         "term" to term.storageKey,
                         "question" to cleanQ,
                         "answer" to cleanA,
@@ -861,6 +998,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
             } else {
                 ref.update(
                     mapOf(
+                        "subChapterId" to cleanSubChapterId,
                         "term" to term.storageKey,
                         "question" to cleanQ,
                         "answer" to cleanA,
@@ -961,11 +1099,13 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         title: String,
         description: String,
         durationMinutes: Int,
-        questions: List<McqQuestion>
+        questions: List<McqQuestion>,
+        subChapterId: String = ""
     ): Result<String> {
         val cleanTitle = title.trim()
         if (cleanTitle.length < 2 || cleanTitle.length > 160) return Result.failure(IllegalArgumentException("Exam title must be 2–160 characters."))
         if (questions.isEmpty()) return Result.failure(IllegalArgumentException("Add at least one MCQ question."))
+        val cleanSubChapterId = subChapterId.trim().take(128)
         val ref = if (examId.isNullOrBlank()) examsRef(courseId, subjectId, subSubjectId, chapterId).document()
         else examsRef(courseId, subjectId, subSubjectId, chapterId).document(examId)
         return try {
@@ -986,6 +1126,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
                         "subjectId" to subjectId,
                         "subSubjectId" to subSubjectId,
                         "chapterId" to chapterId,
+                        "subChapterId" to cleanSubChapterId,
                         "term" to term.storageKey,
                         "title" to cleanTitle,
                         "description" to description.trim().take(600),
@@ -998,6 +1139,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
             } else {
                 ref.update(
                     mapOf(
+                        "subChapterId" to cleanSubChapterId,
                         "term" to term.storageKey,
                         "title" to cleanTitle,
                         "description" to description.trim().take(600),

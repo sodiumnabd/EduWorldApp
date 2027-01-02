@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
@@ -77,6 +78,7 @@ import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.Lesson
 import com.example.data.McqQuestion
+import com.example.data.SubChapter
 import com.example.data.SubSubject
 import com.example.data.Subject
 import com.example.data.UiState
@@ -87,7 +89,7 @@ import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.LoadingSection
 import com.example.ui.components.TermBadge
 
-private enum class AdminLevel { COURSES, SUBJECTS, SUB_SUBJECTS, CHAPTERS, CHAPTER_CONTENT }
+private enum class AdminLevel { COURSES, SUBJECTS, SUB_SUBJECTS, CHAPTERS, CHAPTER_CONTENT, SUB_CHAPTER_CONTENT }
 
 private data class PendingDelete(val title: String, val message: String, val onConfirm: () -> Unit)
 
@@ -97,6 +99,7 @@ fun AdminPanelScreen(
     subjectsState: UiState<List<Subject>>,
     subSubjectsState: UiState<List<SubSubject>>,
     chaptersState: UiState<List<Chapter>>,
+    subChaptersState: UiState<List<SubChapter>>,
     lessonsState: UiState<List<Lesson>>,
     examsState: UiState<List<Exam>>,
     chapterQnaState: UiState<List<ChapterQna>>,
@@ -131,6 +134,19 @@ fun AdminPanelScreen(
     onSaveChapter: (courseId: String, subjectId: String, subSubjectId: String, chapterId: String?, chapterNumber: Int, title: String, overview: String, term: AcademicTerm) -> Unit,
     onSwapChapterOrder: (courseId: String, subjectId: String, subSubjectId: String, Chapter, Chapter) -> Unit,
     onDeleteChapter: (String, String, String, String) -> Unit,
+    onSaveSubChapter: (
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        subChapterId: String?,
+        term: AcademicTerm,
+        title: String,
+        overview: String,
+        orderIndex: Int
+    ) -> Unit,
+    onSwapSubChapterOrder: (String, String, String, String, SubChapter, SubChapter, Int, Int) -> Unit,
+    onDeleteSubChapter: (String, String, String, String, String) -> Unit,
     onSaveLesson: (
         courseId: String,
         subjectId: String,
@@ -145,7 +161,8 @@ fun AdminPanelScreen(
         notesText: String,
         links: List<ClassLink>,
         notePoints: List<String>,
-        orderIndex: Int
+        orderIndex: Int,
+        subChapterId: String
     ) -> Unit,
     onSwapLessonOrder: (courseId: String, subjectId: String, subSubjectId: String, chapterId: String, Lesson, Lesson, Int, Int) -> Unit,
     onDeleteLesson: (String, String, String, String, String) -> Unit,
@@ -158,11 +175,12 @@ fun AdminPanelScreen(
         term: AcademicTerm,
         question: String,
         answer: String,
-        orderIndex: Int
+        orderIndex: Int,
+        subChapterId: String
     ) -> Unit,
     onSwapChapterQnaOrder: (String, String, String, String, ChapterQna, ChapterQna, Int, Int) -> Unit,
     onDeleteChapterQna: (String, String, String, String, String) -> Unit,
-    onSaveExam: (courseId: String, subjectId: String, subSubjectId: String, chapterId: String, examId: String?, term: AcademicTerm, title: String, description: String, durationMinutes: Int, questions: List<McqQuestion>) -> Unit,
+    onSaveExam: (courseId: String, subjectId: String, subSubjectId: String, chapterId: String, examId: String?, term: AcademicTerm, title: String, description: String, durationMinutes: Int, questions: List<McqQuestion>, subChapterId: String) -> Unit,
     onDeleteExam: (String, String, String, String, String) -> Unit,
     onLoadStarterCurriculum: () -> Unit,
     onClose: () -> Unit,
@@ -176,6 +194,7 @@ fun AdminPanelScreen(
     var subject by remember { mutableStateOf<Subject?>(null) }
     var subSubject by remember { mutableStateOf<SubSubject?>(null) }
     var chapter by remember { mutableStateOf<Chapter?>(null) }
+    var subChapter by remember { mutableStateOf<SubChapter?>(null) }
     var selectedTerm by remember { mutableStateOf(AcademicTerm.HALF_YEARLY) }
     var searchQuery by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf("All") }
@@ -189,6 +208,8 @@ fun AdminPanelScreen(
     var editingSubSubject by remember { mutableStateOf<SubSubject?>(null) }
     var showChapterDialog by remember { mutableStateOf(false) }
     var editingChapter by remember { mutableStateOf<Chapter?>(null) }
+    var showSubChapterDialog by remember { mutableStateOf(false) }
+    var editingSubChapter by remember { mutableStateOf<SubChapter?>(null) }
     var showLessonDialog by remember { mutableStateOf(false) }
     var editingLesson by remember { mutableStateOf<Lesson?>(null) }
     var showChapterQnaDialog by remember { mutableStateOf(false) }
@@ -198,6 +219,7 @@ fun AdminPanelScreen(
     var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
 
     val resetSearch = { searchQuery = "" }
+    val allSubChapters = (subChaptersState as? UiState.Success)?.data ?: emptyList()
 
     val handleBack: () -> Unit = {
         if (showExamBuilder) {
@@ -206,7 +228,14 @@ fun AdminPanelScreen(
         } else if (topTab == 1 && level != AdminLevel.COURSES) {
             resetSearch()
             level = when (level) {
-                AdminLevel.CHAPTER_CONTENT -> AdminLevel.CHAPTERS
+                AdminLevel.SUB_CHAPTER_CONTENT -> {
+                    subChapter = null
+                    AdminLevel.CHAPTER_CONTENT
+                }
+                AdminLevel.CHAPTER_CONTENT -> {
+                    subChapter = null
+                    AdminLevel.CHAPTERS
+                }
                 AdminLevel.CHAPTERS -> AdminLevel.SUB_SUBJECTS
                 AdminLevel.SUB_SUBJECTS -> AdminLevel.SUBJECTS
                 else -> AdminLevel.COURSES
@@ -223,13 +252,15 @@ fun AdminPanelScreen(
     if (showExamBuilder && course != null && subject != null && subSubject != null && chapter != null) {
         McqExamBuilderScreen(
             defaultTerm = selectedTerm,
+            subChapters = allSubChapters,
+            defaultSubChapterId = if (level == AdminLevel.SUB_CHAPTER_CONTENT) subChapter?.id.orEmpty() else "",
             initialExam = editingExam,
             onDismiss = {
                 showExamBuilder = false
                 editingExam = null
             },
-            onSave = { term, title, desc, dur, qs ->
-                onSaveExam(course!!.id, subject!!.id, subSubject!!.id, chapter!!.id, editingExam?.id, term, title, desc, dur, qs)
+            onSave = { term, scId, title, desc, dur, qs ->
+                onSaveExam(course!!.id, subject!!.id, subSubject!!.id, chapter!!.id, editingExam?.id, term, title, desc, dur, qs, scId)
                 showExamBuilder = false
                 editingExam = null
             },
@@ -416,8 +447,7 @@ fun AdminPanelScreen(
                                                         course = c
                                                         onSelectCourse(c.id)
                                                         level = AdminLevel.SUBJECTS
-                                                    },
-                                                    modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                                    }
                                                 )
                                             }
                                         }
@@ -467,8 +497,7 @@ fun AdminPanelScreen(
                                                     subject = s
                                                     onSelectSubject(c.id, s.id)
                                                     level = AdminLevel.SUB_SUBJECTS
-                                                },
-                                                modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                                }
                                             )
                                         }
                                     }
@@ -518,8 +547,7 @@ fun AdminPanelScreen(
                                                     subSubject = ss
                                                     onSelectSubSubject(c.id, s.id, ss.id)
                                                     level = AdminLevel.CHAPTERS
-                                                },
-                                                modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                                }
                                             )
                                         }
                                     }
@@ -581,11 +609,11 @@ fun AdminPanelScreen(
                                                     onOpen = {
                                                         resetSearch()
                                                         chapter = ch
+                                                        subChapter = null
                                                         selectedTerm = ch.academicTerm
                                                         onSelectChapter(c.id, s.id, ss.id, ch.id)
                                                         level = AdminLevel.CHAPTER_CONTENT
-                                                    },
-                                                    modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                                    }
                                                 )
                                             }
                                         }
@@ -598,12 +626,29 @@ fun AdminPanelScreen(
                                 val s = subject ?: return@LazyColumn
                                 val ss = subSubject ?: return@LazyColumn
                                 val ch = chapter ?: return@LazyColumn
+                                val allLessons = (lessonsState as? UiState.Success)?.data ?: emptyList()
+                                val allExams = (examsState as? UiState.Success)?.data ?: emptyList()
+                                val allQna = (chapterQnaState as? UiState.Success)?.data ?: emptyList()
+                                val termSubChapters = allSubChapters.filter { it.academicTerm == selectedTerm }
+                                val validSubChapterIds = allSubChapters.map { it.id }.toSet()
+                                val termLessons = allLessons.filter { it.academicTerm == selectedTerm }
+                                val termExams = allExams.filter { it.academicTerm == selectedTerm }
+                                val termQna = allQna.filter { it.academicTerm == selectedTerm }
+
                                 item { AdminBreadcrumb("${ss.title} › Ch ${ch.chapterNumber}: ${ch.title}") }
                                 item { AdminTermRow(selectedTerm) { selectedTerm = it } }
                                 item {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { editingSubChapter = null; showSubChapterDialog = true },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_add_subchapter_button")
+                                        ) {
+                                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Add Sub-Chapter")
+                                        }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            Button(
+                                            FilledTonalButton(
                                                 onClick = { editingLesson = null; showLessonDialog = true },
                                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                             ) {
@@ -630,15 +675,229 @@ fun AdminPanelScreen(
                                         }
                                     }
                                 }
-                                item { Text("${selectedTerm.label} Classes", style = MaterialTheme.typography.titleMedium) }
+
+                                item { Text("${selectedTerm.label} Sub-Chapters", style = MaterialTheme.typography.titleMedium) }
+                                val visSubChapters = termSubChapters.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                val canReorderSubChapters = q.isBlank()
+                                when (subChaptersState) {
+                                    is UiState.Loading -> item { LoadingSection("Loading sub-chapters...") }
+                                    is UiState.Error -> item { ErrorBannerCard(subChaptersState.message) }
+                                    is UiState.Success -> {
+                                        if (visSubChapters.isEmpty()) {
+                                            item {
+                                                Text(
+                                                    text = "No sub-chapters yet for ${selectedTerm.label}. Add one to group classes, exams & Q&A.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        } else {
+                                            itemsIndexed(visSubChapters, key = { _, sc -> "sc_${sc.id}" }) { idx, sc ->
+                                                val scLessonsCount = termLessons.count { it.subChapterId == sc.id }
+                                                val scExamsCount = termExams.count { it.subChapterId == sc.id }
+                                                val scQnaCount = termQna.count { it.subChapterId == sc.id }
+                                                val counts = "$scLessonsCount classes • $scExamsCount exams • $scQnaCount Q&A"
+                                                AdminManageRow(
+                                                    title = sc.title,
+                                                    subtitle = if (sc.overview.isNotBlank()) "$counts • ${sc.overview}" else counts,
+                                                    canMoveUp = canReorderSubChapters && idx > 0,
+                                                    canMoveDown = canReorderSubChapters && idx < visSubChapters.lastIndex,
+                                                    onMoveUp = { onSwapSubChapterOrder(c.id, s.id, ss.id, ch.id, sc, visSubChapters[idx - 1], idx - 1, idx) },
+                                                    onMoveDown = { onSwapSubChapterOrder(c.id, s.id, ss.id, ch.id, sc, visSubChapters[idx + 1], idx + 1, idx) },
+                                                    onEdit = { editingSubChapter = sc; showSubChapterDialog = true },
+                                                    onDuplicate = {
+                                                        onSaveSubChapter(
+                                                            c.id, s.id, ss.id, ch.id, null, sc.academicTerm,
+                                                            "${sc.title} (Copy)", sc.overview, allSubChapters.size
+                                                        )
+                                                    },
+                                                    onDelete = {
+                                                        pendingDelete = PendingDelete(
+                                                            title = "Delete Sub-Chapter?",
+                                                            message = "Remove \"${sc.title}\"? Any items inside will stay accessible under the chapter.",
+                                                            onConfirm = { onDeleteSubChapter(c.id, s.id, ss.id, ch.id, sc.id) }
+                                                        )
+                                                    },
+                                                    onOpen = {
+                                                        resetSearch()
+                                                        subChapter = sc
+                                                        level = AdminLevel.SUB_CHAPTER_CONTENT
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                val generalLessons = termLessons.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
+                                val generalExams = termExams.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
+                                val generalQna = termQna.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
+                                val sectionPrefix = if (termSubChapters.isNotEmpty()) "Unassigned" else selectedTerm.label
+
+                                if (generalLessons.isNotEmpty() || termSubChapters.isEmpty()) {
+                                    item {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("$sectionPrefix Classes", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    val visLessons = generalLessons.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                    val canReorderLessons = q.isBlank()
+                                    if (visLessons.isEmpty()) {
+                                        item { Text("No classes added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    } else {
+                                        itemsIndexed(visLessons, key = { _, l -> "les_${l.id}" }) { idx, l ->
+                                            val linkCnt = l.effectiveLinks().size
+                                            val ptCnt = l.effectiveNotePoints().size
+                                            AdminLeafRow(
+                                                term = l.academicTerm,
+                                                title = l.title,
+                                                subtitle = "${l.durationMinutes} min • $linkCnt links • $ptCnt note pts",
+                                                canMoveUp = canReorderLessons && idx > 0,
+                                                canMoveDown = canReorderLessons && idx < visLessons.lastIndex,
+                                                onMoveUp = { onSwapLessonOrder(c.id, s.id, ss.id, ch.id, l, visLessons[idx - 1], idx - 1, idx) },
+                                                onMoveDown = { onSwapLessonOrder(c.id, s.id, ss.id, ch.id, l, visLessons[idx + 1], idx + 1, idx) },
+                                                onEdit = { editingLesson = l; showLessonDialog = true },
+                                                onDuplicate = {
+                                                    onSaveLesson(
+                                                        c.id, s.id, ss.id, ch.id, null, l.academicTerm,
+                                                        "${l.title} (Copy)", l.durationMinutes, l.videoUrl, l.summary,
+                                                        l.notesText, l.effectiveLinks(), l.effectiveNotePoints(), allLessons.size, l.subChapterId
+                                                    )
+                                                },
+                                                onDelete = {
+                                                    pendingDelete = PendingDelete(
+                                                        title = "Delete Class?",
+                                                        message = "Remove \"${l.title}\"?",
+                                                        onConfirm = { onDeleteLesson(c.id, s.id, ss.id, ch.id, l.id) }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (generalExams.isNotEmpty() || termSubChapters.isEmpty()) {
+                                    item {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("$sectionPrefix MCQ Exams", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    val visExams = generalExams.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                    if (visExams.isEmpty()) {
+                                        item { Text("No exams added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    } else {
+                                        itemsIndexed(visExams, key = { _, e -> "ex_${e.id}" }) { _, e ->
+                                            AdminLeafRow(
+                                                term = e.academicTerm,
+                                                title = e.title,
+                                                subtitle = "${e.questions.size} MCQs • ${e.durationMinutes} min timer",
+                                                canMoveUp = false,
+                                                canMoveDown = false,
+                                                onMoveUp = {},
+                                                onMoveDown = {},
+                                                onEdit = { editingExam = e; showExamBuilder = true },
+                                                onDuplicate = {
+                                                    onSaveExam(c.id, s.id, ss.id, ch.id, null, e.academicTerm, "${e.title} (Copy)", e.description, e.durationMinutes, e.questions, e.subChapterId)
+                                                },
+                                                onDelete = {
+                                                    pendingDelete = PendingDelete(
+                                                        title = "Delete Exam?",
+                                                        message = "Remove \"${e.title}\"?",
+                                                        onConfirm = { onDeleteExam(c.id, s.id, ss.id, ch.id, e.id) }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (generalQna.isNotEmpty() || termSubChapters.isEmpty()) {
+                                    item {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("$sectionPrefix Official Q&A", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    val visQna = generalQna.filter {
+                                        q.isBlank() || it.question.lowercase().contains(q) || it.answer.lowercase().contains(q)
+                                    }
+                                    val canReorderQna = q.isBlank()
+                                    if (visQna.isEmpty()) {
+                                        item { Text("No official Q&A added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    } else {
+                                        itemsIndexed(visQna, key = { _, qa -> "cqna_${qa.id}" }) { idx, qa ->
+                                            AdminLeafRow(
+                                                term = qa.academicTerm,
+                                                title = qa.question,
+                                                subtitle = qa.answer,
+                                                canMoveUp = canReorderQna && idx > 0,
+                                                canMoveDown = canReorderQna && idx < visQna.lastIndex,
+                                                onMoveUp = { onSwapChapterQnaOrder(c.id, s.id, ss.id, ch.id, qa, visQna[idx - 1], idx - 1, idx) },
+                                                onMoveDown = { onSwapChapterQnaOrder(c.id, s.id, ss.id, ch.id, qa, visQna[idx + 1], idx + 1, idx) },
+                                                onEdit = { editingChapterQna = qa; showChapterQnaDialog = true },
+                                                onDuplicate = {
+                                                    onSaveChapterQna(c.id, s.id, ss.id, ch.id, null, qa.academicTerm, "${qa.question} (Copy)", qa.answer, allQna.size, qa.subChapterId)
+                                                },
+                                                onDelete = {
+                                                    pendingDelete = PendingDelete(
+                                                        title = "Delete Q&A?",
+                                                        message = "Remove this official Q&A pair?",
+                                                        onConfirm = { onDeleteChapterQna(c.id, s.id, ss.id, ch.id, qa.id) }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            AdminLevel.SUB_CHAPTER_CONTENT -> {
+                                val c = course ?: return@LazyColumn
+                                val s = subject ?: return@LazyColumn
+                                val ss = subSubject ?: return@LazyColumn
+                                val ch = chapter ?: return@LazyColumn
+                                val sc = subChapter ?: return@LazyColumn
                                 val allLessons = (lessonsState as? UiState.Success)?.data ?: emptyList()
-                                val termLessons = allLessons.filter { it.academicTerm == selectedTerm }
-                                val visLessons = termLessons.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                val allExams = (examsState as? UiState.Success)?.data ?: emptyList()
+                                val allQna = (chapterQnaState as? UiState.Success)?.data ?: emptyList()
+
+                                item { AdminBreadcrumb("${ss.title} › Ch ${ch.chapterNumber} › ${sc.title}") }
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Button(
+                                                onClick = { editingLesson = null; showLessonDialog = true },
+                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Add Class")
+                                            }
+                                            FilledTonalButton(
+                                                onClick = { editingExam = null; showExamBuilder = true },
+                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_sc_add_exam_button")
+                                            ) {
+                                                Icon(Icons.Rounded.Quiz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Add Exam")
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { editingChapterQna = null; showChapterQnaDialog = true },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_sc_add_qna_button")
+                                        ) {
+                                            Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Add Official Q&A")
+                                        }
+                                    }
+                                }
+
+                                item { Text("Classes in ${sc.title}", style = MaterialTheme.typography.titleMedium) }
+                                val visLessons = allLessons.filter {
+                                    it.subChapterId == sc.id && (q.isBlank() || it.title.lowercase().contains(q))
+                                }
                                 val canReorderLessons = q.isBlank()
                                 if (visLessons.isEmpty()) {
-                                    item { Text("No classes added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    item { Text("No classes added to this sub-chapter yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 } else {
-                                    itemsIndexed(visLessons, key = { _, l -> "les_${l.id}" }) { idx, l ->
+                                    itemsIndexed(visLessons, key = { _, l -> "scles_${l.id}" }) { idx, l ->
                                         val linkCnt = l.effectiveLinks().size
                                         val ptCnt = l.effectiveNotePoints().size
                                         AdminLeafRow(
@@ -654,7 +913,7 @@ fun AdminPanelScreen(
                                                 onSaveLesson(
                                                     c.id, s.id, ss.id, ch.id, null, l.academicTerm,
                                                     "${l.title} (Copy)", l.durationMinutes, l.videoUrl, l.summary,
-                                                    l.notesText, l.effectiveLinks(), l.effectiveNotePoints(), allLessons.size
+                                                    l.notesText, l.effectiveLinks(), l.effectiveNotePoints(), allLessons.size, sc.id
                                                 )
                                             },
                                             onDelete = {
@@ -663,22 +922,22 @@ fun AdminPanelScreen(
                                                     message = "Remove \"${l.title}\"?",
                                                     onConfirm = { onDeleteLesson(c.id, s.id, ss.id, ch.id, l.id) }
                                                 )
-                                            },
-                                            modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                            }
                                         )
                                     }
                                 }
+
                                 item {
                                     Spacer(Modifier.height(4.dp))
-                                    Text("${selectedTerm.label} MCQ Exams", style = MaterialTheme.typography.titleMedium)
+                                    Text("MCQ Exams in ${sc.title}", style = MaterialTheme.typography.titleMedium)
                                 }
-                                val allExams = (examsState as? UiState.Success)?.data ?: emptyList()
-                                val termExams = allExams.filter { it.academicTerm == selectedTerm }
-                                val visExams = termExams.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                val visExams = allExams.filter {
+                                    it.subChapterId == sc.id && (q.isBlank() || it.title.lowercase().contains(q))
+                                }
                                 if (visExams.isEmpty()) {
-                                    item { Text("No exams added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    item { Text("No exams added to this sub-chapter yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 } else {
-                                    itemsIndexed(visExams, key = { _, e -> "ex_${e.id}" }) { _, e ->
+                                    itemsIndexed(visExams, key = { _, e -> "scex_${e.id}" }) { _, e ->
                                         AdminLeafRow(
                                             term = e.academicTerm,
                                             title = e.title,
@@ -689,7 +948,7 @@ fun AdminPanelScreen(
                                             onMoveDown = {},
                                             onEdit = { editingExam = e; showExamBuilder = true },
                                             onDuplicate = {
-                                                onSaveExam(c.id, s.id, ss.id, ch.id, null, e.academicTerm, "${e.title} (Copy)", e.description, e.durationMinutes, e.questions)
+                                                onSaveExam(c.id, s.id, ss.id, ch.id, null, e.academicTerm, "${e.title} (Copy)", e.description, e.durationMinutes, e.questions, sc.id)
                                             },
                                             onDelete = {
                                                 pendingDelete = PendingDelete(
@@ -697,25 +956,23 @@ fun AdminPanelScreen(
                                                     message = "Remove \"${e.title}\"?",
                                                     onConfirm = { onDeleteExam(c.id, s.id, ss.id, ch.id, e.id) }
                                                 )
-                                            },
-                                            modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                            }
                                         )
                                     }
                                 }
+
                                 item {
                                     Spacer(Modifier.height(4.dp))
-                                    Text("${selectedTerm.label} Official Q&A", style = MaterialTheme.typography.titleMedium)
+                                    Text("Official Q&A in ${sc.title}", style = MaterialTheme.typography.titleMedium)
                                 }
-                                val allQna = (chapterQnaState as? UiState.Success)?.data ?: emptyList()
-                                val termQna = allQna.filter { it.academicTerm == selectedTerm }
-                                val visQna = termQna.filter {
-                                    q.isBlank() || it.question.lowercase().contains(q) || it.answer.lowercase().contains(q)
+                                val visQna = allQna.filter {
+                                    it.subChapterId == sc.id && (q.isBlank() || it.question.lowercase().contains(q) || it.answer.lowercase().contains(q))
                                 }
                                 val canReorderQna = q.isBlank()
                                 if (visQna.isEmpty()) {
-                                    item { Text("No official Q&A added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    item { Text("No official Q&A added to this sub-chapter yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 } else {
-                                    itemsIndexed(visQna, key = { _, qa -> "cqna_${qa.id}" }) { idx, qa ->
+                                    itemsIndexed(visQna, key = { _, qa -> "sccqna_${qa.id}" }) { idx, qa ->
                                         AdminLeafRow(
                                             term = qa.academicTerm,
                                             title = qa.question,
@@ -726,7 +983,7 @@ fun AdminPanelScreen(
                                             onMoveDown = { onSwapChapterQnaOrder(c.id, s.id, ss.id, ch.id, qa, visQna[idx + 1], idx + 1, idx) },
                                             onEdit = { editingChapterQna = qa; showChapterQnaDialog = true },
                                             onDuplicate = {
-                                                onSaveChapterQna(c.id, s.id, ss.id, ch.id, null, qa.academicTerm, "${qa.question} (Copy)", qa.answer, allQna.size)
+                                                onSaveChapterQna(c.id, s.id, ss.id, ch.id, null, qa.academicTerm, "${qa.question} (Copy)", qa.answer, allQna.size, sc.id)
                                             },
                                             onDelete = {
                                                 pendingDelete = PendingDelete(
@@ -734,8 +991,7 @@ fun AdminPanelScreen(
                                                     message = "Remove this official Q&A pair?",
                                                     onConfirm = { onDeleteChapterQna(c.id, s.id, ss.id, ch.id, qa.id) }
                                                 )
-                                            },
-                                            modifier = Modifier.animateItem(placementSpec = EduMotion.crispSpring())
+                                            }
                                         )
                                     }
                                 }
@@ -805,18 +1061,38 @@ fun AdminPanelScreen(
             editingChapter = null
         }
     }
+    if (showSubChapterDialog && course != null && subject != null && subSubject != null && chapter != null) {
+        val nextOrd = allSubChapters.size
+        SubChapterFormDialog(
+            defaultTerm = selectedTerm,
+            initialSubChapter = editingSubChapter,
+            onDismiss = { showSubChapterDialog = false; editingSubChapter = null }
+        ) { term, t, ov ->
+            onSaveSubChapter(
+                course!!.id, subject!!.id, subSubject!!.id, chapter!!.id,
+                editingSubChapter?.id, term, t, ov, editingSubChapter?.orderIndex ?: nextOrd
+            )
+            if (editingSubChapter?.id == subChapter?.id && subChapter != null) {
+                subChapter = subChapter!!.copy(term = term.name, title = t, overview = ov)
+            }
+            showSubChapterDialog = false
+            editingSubChapter = null
+        }
+    }
     if (showLessonDialog && course != null && subject != null && subSubject != null && chapter != null) {
         val nextOrd = (lessonsState as? UiState.Success)?.data?.size ?: 0
         LessonFormDialog(
             defaultTerm = selectedTerm,
+            subChapters = allSubChapters,
+            defaultSubChapterId = if (level == AdminLevel.SUB_CHAPTER_CONTENT) subChapter?.id.orEmpty() else "",
             initialLesson = editingLesson,
             onDismiss = { showLessonDialog = false; editingLesson = null }
-        ) { term, title, dur, sum, links, points ->
+        ) { term, scId, title, dur, sum, links, points ->
             val primaryVideo = links.firstOrNull { it.linkType == com.example.data.ClassLinkType.VIDEO }?.url
             onSaveLesson(
                 course!!.id, subject!!.id, subSubject!!.id, chapter!!.id,
                 editingLesson?.id, term, title, dur, primaryVideo, sum, "",
-                links, points, editingLesson?.orderIndex ?: nextOrd
+                links, points, editingLesson?.orderIndex ?: nextOrd, scId
             )
             showLessonDialog = false
             editingLesson = null
@@ -826,12 +1102,14 @@ fun AdminPanelScreen(
         val nextOrd = (chapterQnaState as? UiState.Success)?.data?.size ?: 0
         ChapterQnaFormDialog(
             defaultTerm = selectedTerm,
+            subChapters = allSubChapters,
+            defaultSubChapterId = if (level == AdminLevel.SUB_CHAPTER_CONTENT) subChapter?.id.orEmpty() else "",
             initialQna = editingChapterQna,
             onDismiss = { showChapterQnaDialog = false; editingChapterQna = null }
-        ) { term, qText, aText ->
+        ) { term, scId, qText, aText ->
             onSaveChapterQna(
                 course!!.id, subject!!.id, subSubject!!.id, chapter!!.id,
-                editingChapterQna?.id, term, qText, aText, editingChapterQna?.orderIndex ?: nextOrd
+                editingChapterQna?.id, term, qText, aText, editingChapterQna?.orderIndex ?: nextOrd, scId
             )
             showChapterQnaDialog = false
             editingChapterQna = null

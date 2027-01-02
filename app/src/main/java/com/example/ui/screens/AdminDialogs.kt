@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -43,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,7 +59,8 @@ import com.example.data.ClassLink
 import com.example.data.ClassLinkType
 import com.example.data.Course
 import com.example.data.Lesson
-import com.example.ui.components.subjectIconForKey
+import com.example.data.SubChapter
+import com.example.ui.components.subjectIconCatalog
 import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -213,7 +220,7 @@ fun SimpleNamedItemDialog(
     var title by remember(initialTitle, dialogTitle) { mutableStateOf(initialTitle) }
     var desc by remember(initialDescription, dialogTitle) { mutableStateOf(initialDescription) }
     var iconKey by remember(initialIconKey, dialogTitle) { mutableStateOf(initialIconKey) }
-    val iconOptions = listOf("book", "bolt", "science", "calculate", "history", "code")
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val valid = title.trim().length >= 2
 
     AlertDialog(
@@ -241,28 +248,57 @@ fun SimpleNamedItemDialog(
                 )
                 if (showIconPicker) {
                     Text(
-                        text = "Icon",
+                        text = "Subject Icon & Color (${subjectIconCatalog.size} options)",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        iconOptions.forEach { key ->
-                            FilterChip(
-                                selected = iconKey == key,
-                                onClick = { iconKey = key },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = subjectIconForKey(key),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                        subjectIconCatalog.forEach { spec ->
+                            val selected = iconKey.equals(spec.key, ignoreCase = true)
+                            val tint = if (isDark) spec.darkTint else spec.lightTint
+                            val container = if (isDark) spec.darkContainer else spec.lightContainer
+                            Surface(
+                                color = if (selected) container else MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) tint else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { iconKey = spec.key }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(container)
+                                    ) {
+                                        Icon(
+                                            imageVector = spec.icon,
+                                            contentDescription = spec.label,
+                                            tint = tint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = spec.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) tint else MaterialTheme.colorScheme.onSurface
                                     )
-                                },
-                                label = { Text(key.replaceFirstChar { it.uppercase() }) },
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -362,12 +398,115 @@ fun ChapterFormDialog(
 }
 
 @Composable
+fun SubChapterFormDialog(
+    defaultTerm: AcademicTerm,
+    initialSubChapter: SubChapter? = null,
+    onDismiss: () -> Unit,
+    onSave: (term: AcademicTerm, title: String, overview: String) -> Unit
+) {
+    val isEdit = initialSubChapter != null
+    var title by remember(initialSubChapter?.id) { mutableStateOf(initialSubChapter?.title.orEmpty()) }
+    var overview by remember(initialSubChapter?.id) { mutableStateOf(initialSubChapter?.overview.orEmpty()) }
+    var selectedTerm by remember(initialSubChapter?.id) {
+        mutableStateOf(initialSubChapter?.academicTerm ?: defaultTerm)
+    }
+    val valid = title.trim().length >= 2
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isEdit) "Edit Sub-Chapter" else "Add Sub-Chapter") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    AcademicTerm.entries.forEach { term ->
+                        FilterChip(
+                            selected = selectedTerm == term,
+                            onClick = { selectedTerm = term },
+                            label = { Text(term.label) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(160) },
+                    label = { Text("Sub-chapter title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("subchapter_title_input")
+                )
+                OutlinedTextField(
+                    value = overview,
+                    onValueChange = { overview = it.take(800) },
+                    label = { Text("Overview (optional)") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(selectedTerm, title.trim(), overview.trim()) },
+                enabled = valid,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("subchapter_save_button")
+            ) { Text(if (isEdit) "Update" else "Save Sub-Chapter") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun SubChapterPickerRow(
+    subChapters: List<SubChapter>,
+    selectedSubChapterId: String,
+    onSelect: (String) -> Unit
+) {
+    if (subChapters.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "Sub-Chapter",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        ) {
+            FilterChip(
+                selected = selectedSubChapterId.isBlank(),
+                onClick = { onSelect("") },
+                label = { Text("General") },
+                modifier = Modifier.heightIn(min = 48.dp)
+            )
+            subChapters.forEach { sc ->
+                FilterChip(
+                    selected = selectedSubChapterId == sc.id,
+                    onClick = { onSelect(sc.id) },
+                    label = { Text(sc.title) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun LessonFormDialog(
     defaultTerm: AcademicTerm,
+    subChapters: List<SubChapter> = emptyList(),
+    defaultSubChapterId: String = "",
     initialLesson: Lesson? = null,
     onDismiss: () -> Unit,
     onSave: (
         term: AcademicTerm,
+        subChapterId: String,
         title: String,
         durationMinutes: Int,
         summary: String,
@@ -378,6 +517,9 @@ fun LessonFormDialog(
     val isEdit = initialLesson != null
     var selectedTerm by remember(initialLesson?.id) {
         mutableStateOf(initialLesson?.academicTerm ?: defaultTerm)
+    }
+    var selectedSubChapterId by remember(initialLesson?.id, defaultSubChapterId) {
+        mutableStateOf(initialLesson?.subChapterId ?: defaultSubChapterId)
     }
     var title by remember(initialLesson?.id) { mutableStateOf(initialLesson?.title.orEmpty()) }
     var duration by remember(initialLesson?.id) {
@@ -401,6 +543,9 @@ fun LessonFormDialog(
     var newLinkType by remember { mutableStateOf(ClassLinkType.VIDEO) }
     var newPointText by remember { mutableStateOf("") }
 
+    val termSubChapters = remember(subChapters, selectedTerm) {
+        subChapters.filter { it.academicTerm == selectedTerm }
+    }
     val durInt = duration.toIntOrNull()?.coerceIn(1, 600) ?: 20
     val valid = title.trim().length >= 2
 
@@ -416,12 +561,22 @@ fun LessonFormDialog(
                     AcademicTerm.entries.forEach { term ->
                         FilterChip(
                             selected = selectedTerm == term,
-                            onClick = { selectedTerm = term },
+                            onClick = {
+                                selectedTerm = term
+                                if (subChapters.none { it.id == selectedSubChapterId && it.academicTerm == term }) {
+                                    selectedSubChapterId = ""
+                                }
+                            },
                             label = { Text(term.label) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         )
                     }
                 }
+                SubChapterPickerRow(
+                    subChapters = termSubChapters,
+                    selectedSubChapterId = selectedSubChapterId,
+                    onSelect = { selectedSubChapterId = it }
+                )
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -637,7 +792,7 @@ fun LessonFormDialog(
                         val pendingPt = newPointText.trim()
                         if (pendingPt.isNotBlank()) list + pendingPt else list
                     }
-                    onSave(selectedTerm, title.trim(), durInt, summary.trim(), finalLinks, finalPoints)
+                    onSave(selectedTerm, selectedSubChapterId, title.trim(), durInt, summary.trim(), finalLinks, finalPoints)
                 },
                 enabled = valid,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("lesson_save_button")
@@ -654,16 +809,24 @@ fun LessonFormDialog(
 @Composable
 fun ChapterQnaFormDialog(
     defaultTerm: AcademicTerm,
+    subChapters: List<SubChapter> = emptyList(),
+    defaultSubChapterId: String = "",
     initialQna: ChapterQna? = null,
     onDismiss: () -> Unit,
-    onSave: (term: AcademicTerm, question: String, answer: String) -> Unit
+    onSave: (term: AcademicTerm, subChapterId: String, question: String, answer: String) -> Unit
 ) {
     val isEdit = initialQna != null
     var selectedTerm by remember(initialQna?.id) {
         mutableStateOf(initialQna?.academicTerm ?: defaultTerm)
     }
+    var selectedSubChapterId by remember(initialQna?.id, defaultSubChapterId) {
+        mutableStateOf(initialQna?.subChapterId ?: defaultSubChapterId)
+    }
     var question by remember(initialQna?.id) { mutableStateOf(initialQna?.question.orEmpty()) }
     var answer by remember(initialQna?.id) { mutableStateOf(initialQna?.answer.orEmpty()) }
+    val termSubChapters = remember(subChapters, selectedTerm) {
+        subChapters.filter { it.academicTerm == selectedTerm }
+    }
     val valid = question.trim().length >= 2 && answer.trim().length >= 2
 
     AlertDialog(
@@ -678,12 +841,22 @@ fun ChapterQnaFormDialog(
                     AcademicTerm.entries.forEach { term ->
                         FilterChip(
                             selected = selectedTerm == term,
-                            onClick = { selectedTerm = term },
+                            onClick = {
+                                selectedTerm = term
+                                if (subChapters.none { it.id == selectedSubChapterId && it.academicTerm == term }) {
+                                    selectedSubChapterId = ""
+                                }
+                            },
                             label = { Text(term.label) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         )
                     }
                 }
+                SubChapterPickerRow(
+                    subChapters = termSubChapters,
+                    selectedSubChapterId = selectedSubChapterId,
+                    onSelect = { selectedSubChapterId = it }
+                )
                 OutlinedTextField(
                     value = question,
                     onValueChange = { question = it.take(500) },
@@ -704,7 +877,7 @@ fun ChapterQnaFormDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(selectedTerm, question.trim(), answer.trim()) },
+                onClick = { onSave(selectedTerm, selectedSubChapterId, question.trim(), answer.trim()) },
                 enabled = valid,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("chapter_qna_save_button")
             ) { Text(if (isEdit) "Update Q&A" else "Add Q&A") }

@@ -99,6 +99,7 @@ import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.Lesson
 import com.example.data.McqQuestion
+import com.example.data.SubChapter
 import com.example.data.SubSubject
 import com.example.data.Subject
 import com.example.data.UiState
@@ -345,6 +346,7 @@ private fun EduWorldGoogleHost(
     val selectedSubjectsState by vm.selectedCourseSubjectsState.collectAsStateWithLifecycle()
     val selectedSubSubjectsState by vm.selectedSubSubjectsState.collectAsStateWithLifecycle()
     val selectedChaptersState by vm.selectedChaptersState.collectAsStateWithLifecycle()
+    val selectedSubChaptersState by vm.selectedSubChaptersState.collectAsStateWithLifecycle()
     val selectedLessonsState by vm.selectedLessonsState.collectAsStateWithLifecycle()
     val selectedExamsState by vm.selectedExamsState.collectAsStateWithLifecycle()
     val selectedChapterQnaState by vm.selectedChapterQnaState.collectAsStateWithLifecycle()
@@ -422,6 +424,7 @@ private fun EduWorldGoogleHost(
         selectedSubjectsState = selectedSubjectsState,
         selectedSubSubjectsState = selectedSubSubjectsState,
         selectedChaptersState = selectedChaptersState,
+        selectedSubChaptersState = selectedSubChaptersState,
         selectedLessonsState = selectedLessonsState,
         selectedExamsState = selectedExamsState,
         selectedChapterQnaState = selectedChapterQnaState,
@@ -452,7 +455,6 @@ private fun EduWorldGoogleHost(
                 )
             }
         },
-        onToggleLessonComplete = vm::toggleLessonComplete,
         onRecordExamAttempt = vm::recordExamAttempt,
         onSaveCourse = vm::saveCourse,
         onDuplicateCourse = vm::duplicateCourse,
@@ -467,6 +469,9 @@ private fun EduWorldGoogleHost(
         onSaveChapter = vm::saveChapter,
         onSwapChapterOrder = vm::swapChapterOrder,
         onDeleteChapter = vm::deleteChapter,
+        onSaveSubChapter = vm::saveSubChapter,
+        onSwapSubChapterOrder = vm::swapSubChapterOrder,
+        onDeleteSubChapter = vm::deleteSubChapter,
         onSaveLesson = vm::saveLesson,
         onSwapLessonOrder = vm::swapLessonOrder,
         onDeleteLesson = vm::deleteLesson,
@@ -505,6 +510,7 @@ private fun EduWorldShellContent(
     selectedSubjectsState: UiState<List<Subject>>,
     selectedSubSubjectsState: UiState<List<SubSubject>>,
     selectedChaptersState: UiState<List<Chapter>>,
+    selectedSubChaptersState: UiState<List<SubChapter>>,
     selectedLessonsState: UiState<List<Lesson>>,
     selectedExamsState: UiState<List<Exam>>,
     selectedChapterQnaState: UiState<List<ChapterQna>>,
@@ -518,7 +524,6 @@ private fun EduWorldShellContent(
     onSelectChapter: (String, String, String, String) -> Unit,
     onSwitchActiveCourse: (Course) -> Unit,
     onEnroll: (Course, () -> Unit) -> Unit,
-    onToggleLessonComplete: (String, Boolean) -> Unit,
     onRecordExamAttempt: (Exam, Int, Int) -> Unit,
     onSaveCourse: (String?, String, String, String, String, Int?, Boolean, String, String) -> Unit,
     onDuplicateCourse: (Course, Int) -> Unit,
@@ -533,13 +538,16 @@ private fun EduWorldShellContent(
     onSaveChapter: (String, String, String, String?, Int, String, String, AcademicTerm) -> Unit,
     onSwapChapterOrder: (String, String, String, Chapter, Chapter) -> Unit,
     onDeleteChapter: (String, String, String, String) -> Unit,
-    onSaveLesson: (String, String, String, String, String?, AcademicTerm, String, Int, String?, String, String, List<ClassLink>, List<String>, Int) -> Unit,
+    onSaveSubChapter: (String, String, String, String, String?, AcademicTerm, String, String, Int) -> Unit,
+    onSwapSubChapterOrder: (String, String, String, String, SubChapter, SubChapter, Int, Int) -> Unit,
+    onDeleteSubChapter: (String, String, String, String, String) -> Unit,
+    onSaveLesson: (String, String, String, String, String?, AcademicTerm, String, Int, String?, String, String, List<ClassLink>, List<String>, Int, String) -> Unit,
     onSwapLessonOrder: (String, String, String, String, Lesson, Lesson, Int, Int) -> Unit,
     onDeleteLesson: (String, String, String, String, String) -> Unit,
-    onSaveChapterQna: (String, String, String, String, String?, AcademicTerm, String, String, Int) -> Unit,
+    onSaveChapterQna: (String, String, String, String, String?, AcademicTerm, String, String, Int, String) -> Unit,
     onSwapChapterQnaOrder: (String, String, String, String, ChapterQna, ChapterQna, Int, Int) -> Unit,
     onDeleteChapterQna: (String, String, String, String, String) -> Unit,
-    onSaveExam: (String, String, String, String, String?, AcademicTerm, String, String, Int, List<McqQuestion>) -> Unit,
+    onSaveExam: (String, String, String, String, String?, AcademicTerm, String, String, Int, List<McqQuestion>, String) -> Unit,
     onDeleteExam: (String, String, String, String, String) -> Unit,
     onLoadStarterCurriculum: () -> Unit,
     onSignOut: () -> Unit
@@ -592,7 +600,6 @@ private fun EduWorldShellContent(
     }
 
     val enrolledIds = (enrollmentsState as? UiState.Success)?.data?.map { it.courseId }?.toSet() ?: emptySet()
-    val completedLessonIds = profile?.completedLessonIds?.toSet() ?: emptySet()
     val attempts = (examAttemptsState as? UiState.Success)?.data ?: emptyList()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -829,7 +836,7 @@ private fun EduWorldShellContent(
 
                             is AppOverlay.ChapterDetail -> ChapterDetailScreen(
                                 ctx = current.ctx,
-                                completedLessonIds = completedLessonIds,
+                                subChaptersState = selectedSubChaptersState,
                                 lessonsState = selectedLessonsState,
                                 examsState = selectedExamsState,
                                 chapterQnaState = selectedChapterQnaState,
@@ -848,16 +855,12 @@ private fun EduWorldShellContent(
                                 onOpenStudyNotes = { lesson ->
                                     overlay = AppOverlay.StudyNotes(lesson = lesson, returnOverlay = current)
                                 },
-                                onToggleLessonComplete = onToggleLessonComplete,
                                 onRecordExamAttempt = onRecordExamAttempt
                             )
 
                             is AppOverlay.StudyNotes -> {
-                                val isDone = current.lesson.id in completedLessonIds
                                 StudyNotesScreen(
                                     lesson = current.lesson,
-                                    isCompleted = isDone,
-                                    onToggleComplete = { onToggleLessonComplete(current.lesson.id, isDone) },
                                     onOpenClass = {
                                         overlay = AppOverlay.ClassLinks(lesson = current.lesson, returnOverlay = current)
                                     },
@@ -866,11 +869,8 @@ private fun EduWorldShellContent(
                             }
 
                             is AppOverlay.ClassLinks -> {
-                                val isDone = current.lesson.id in completedLessonIds
                                 ClassLinksScreen(
                                     lesson = current.lesson,
-                                    isCompleted = isDone,
-                                    onToggleComplete = { onToggleLessonComplete(current.lesson.id, isDone) },
                                     onOpenLink = { link ->
                                         val linkTitle = link.title.ifBlank { current.lesson.title }
                                         overlay = when (link.linkType) {
@@ -963,6 +963,7 @@ private fun EduWorldShellContent(
                                                 subjectsState = selectedSubjectsState,
                                                 subSubjectsState = selectedSubSubjectsState,
                                                 chaptersState = selectedChaptersState,
+                                                subChaptersState = selectedSubChaptersState,
                                                 lessonsState = selectedLessonsState,
                                                 examsState = selectedExamsState,
                                                 chapterQnaState = selectedChapterQnaState,
@@ -987,6 +988,9 @@ private fun EduWorldShellContent(
                                                 onSaveChapter = onSaveChapter,
                                                 onSwapChapterOrder = onSwapChapterOrder,
                                                 onDeleteChapter = onDeleteChapter,
+                                                onSaveSubChapter = onSaveSubChapter,
+                                                onSwapSubChapterOrder = onSwapSubChapterOrder,
+                                                onDeleteSubChapter = onDeleteSubChapter,
                                                 onSaveLesson = onSaveLesson,
                                                 onSwapLessonOrder = onSwapLessonOrder,
                                                 onDeleteLesson = onDeleteLesson,

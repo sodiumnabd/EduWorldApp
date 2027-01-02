@@ -24,11 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,8 +60,6 @@ import com.example.ui.components.EmptyStateCard
 @Composable
 fun ClassLinksScreen(
     lesson: Lesson,
-    isCompleted: Boolean,
-    onToggleComplete: () -> Unit,
     onOpenLink: (ClassLink) -> Unit,
     onBack: () -> Unit
 ) {
@@ -104,19 +100,6 @@ fun ClassLinksScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onToggleComplete,
-                        modifier = Modifier.testTag("class_links_complete_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isCompleted) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                            contentDescription = if (isCompleted) "Mark incomplete" else "Mark completed",
-                            tint = if (isCompleted) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

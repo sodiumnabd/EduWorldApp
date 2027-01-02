@@ -337,7 +337,7 @@ fun AdminStudentsTab(
                                 shape = MaterialTheme.shapes.large,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth().animateItem(placementSpec = EduMotion.crispSpring())
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.clickable {
                                     expandedUserId = if (expanded) null else studentId

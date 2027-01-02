@@ -266,8 +266,56 @@ test("Admin can author full nested curriculum; students and spoofed email cannot
     })
   );
 
-  // Student can read all catalog items & admin-authored chapterQna
+  await assertSucceeds(
+    admDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/subChapters/sc_1").set({
+      courseId: "course_sci",
+      subjectId: "subj_phy",
+      subSubjectId: "sub_optics",
+      chapterId: "ch_1",
+      term: "HALF_YEARLY",
+      title: "Plane Mirrors",
+      overview: "Basics of plane mirror reflection.",
+      orderIndex: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/subChapters/sc_bad").set({
+      courseId: "course_sci",
+      subjectId: "subj_phy",
+      subSubjectId: "sub_optics",
+      chapterId: "ch_1",
+      term: "HALF_YEARLY",
+      title: "Unauthorized Sub-Chapter",
+      overview: "Should fail.",
+      orderIndex: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/lessons/les_1").update({
+      subChapterId: "sc_1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    admDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/exams/ex_1").update({
+      subChapterId: "sc_1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    admDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/chapterQna/cq_1").update({
+      subChapterId: "sc_1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Student can read all catalog items, subChapters & admin-authored chapterQna
   await assertSucceeds(aliceDb.collection("courses").get());
+  await assertSucceeds(aliceDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/subChapters/sc_1").get());
   await assertSucceeds(aliceDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/lessons/les_1").get());
   await assertSucceeds(aliceDb.doc("courses/course_sci/subjects/subj_phy/subSubjects/sub_optics/chapters/ch_1/chapterQna/cq_1").get());
 });

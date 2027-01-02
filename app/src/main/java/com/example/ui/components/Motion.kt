@@ -1,18 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -21,76 +16,46 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 
 /**
- * Shared silky-smooth Material 3 motion specs.
- * Disables SizeTransform clipping/re-measuring on full-screen AnimatedContent swaps
- * and uses fast exits so transitions run cleanly at 60/120fps without frame drops.
+ * Lightweight, zero-jank motion specs tuned for smooth 60/120fps performance
+ * on both debug and release builds. Uses short pure fades with sizeTransform = null
+ * to avoid expensive full-screen slide/scale offscreen layer allocations.
  */
 object EduMotion {
-    const val FAST_MS = 120
-    const val NORMAL_MS = 200
-    const val SLOW_MS = 280
-
-    private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-    private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+    const val FAST_MS = 65
+    const val NORMAL_MS = 100
+    const val SLOW_MS = 160
 
     fun <T> crispSpring() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = Spring.StiffnessHigh
     )
 
-    fun tabContentTransform(forward: Boolean = true): ContentTransform {
-        val dir = if (forward) 1 else -1
-        return ContentTransform(
-            targetContentEnter = fadeIn(tween(NORMAL_MS, easing = EmphasizedDecelerate)) +
-                slideInHorizontally(tween(NORMAL_MS, easing = EmphasizedDecelerate)) { it / 28 * dir },
-            initialContentExit = fadeOut(tween(FAST_MS, easing = EmphasizedAccelerate)),
-            sizeTransform = SizeTransform(clip = false)
-        )
-    }
-
-    fun overlayContentTransform(isPop: Boolean = false): ContentTransform {
-        val dir = if (isPop) -1 else 1
-        return ContentTransform(
-            targetContentEnter = fadeIn(tween(NORMAL_MS, easing = EmphasizedDecelerate)) +
-                slideInHorizontally(tween(NORMAL_MS, easing = EmphasizedDecelerate)) { it / 18 * dir },
-            initialContentExit = fadeOut(tween(FAST_MS, easing = EmphasizedAccelerate)),
-            sizeTransform = SizeTransform(clip = false)
-        )
-    }
-
-    /** Pure fast crossfade for heavy native-surface screens (Video, PDF, WebView). */
-    fun mediaFadeTransform(): ContentTransform = ContentTransform(
-        targetContentEnter = fadeIn(tween(160, easing = EmphasizedDecelerate)),
-        initialContentExit = fadeOut(tween(110, easing = EmphasizedAccelerate)),
-        sizeTransform = SizeTransform(clip = false)
+    private fun fastCrossfade(enterMs: Int = 90, exitMs: Int = 55): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(tween(enterMs, easing = LinearOutSlowInEasing)),
+        initialContentExit = fadeOut(tween(exitMs)),
+        sizeTransform = null
     )
 
-    fun questionSlideTransform(forward: Boolean = true): ContentTransform {
-        val dir = if (forward) 1 else -1
-        return ContentTransform(
-            targetContentEnter = fadeIn(tween(NORMAL_MS, easing = EmphasizedDecelerate)) +
-                slideInHorizontally(tween(NORMAL_MS, easing = EmphasizedDecelerate)) { it / 12 * dir },
-            initialContentExit = fadeOut(tween(FAST_MS, easing = EmphasizedAccelerate)) +
-                slideOutHorizontally(tween(FAST_MS, easing = EmphasizedAccelerate)) { -it / 20 * dir },
-            sizeTransform = SizeTransform(clip = false)
-        )
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun tabContentTransform(forward: Boolean = true): ContentTransform = fastCrossfade(enterMs = 85, exitMs = 50)
 
-    fun popScaleTransform(): ContentTransform = ContentTransform(
-        targetContentEnter = fadeIn(tween(NORMAL_MS, easing = EmphasizedDecelerate)) +
-            scaleIn(tween(NORMAL_MS, easing = EmphasizedDecelerate), initialScale = 0.96f),
-        initialContentExit = fadeOut(tween(FAST_MS, easing = EmphasizedAccelerate)) +
-            scaleOut(tween(FAST_MS, easing = EmphasizedAccelerate), targetScale = 0.98f),
-        sizeTransform = SizeTransform(clip = false)
-    )
+    @Suppress("UNUSED_PARAMETER")
+    fun overlayContentTransform(isPop: Boolean = false): ContentTransform = fastCrossfade(enterMs = 95, exitMs = 55)
+
+    fun mediaFadeTransform(): ContentTransform = fastCrossfade(enterMs = 90, exitMs = 50)
+
+    @Suppress("UNUSED_PARAMETER")
+    fun questionSlideTransform(forward: Boolean = true): ContentTransform = fastCrossfade(enterMs = 90, exitMs = 50)
+
+    fun popScaleTransform(): ContentTransform = fastCrossfade(enterMs = 95, exitMs = 55)
 }
 
 @Composable
-fun Modifier.pressScale(interactionSource: MutableInteractionSource, pressedScale: Float = 0.97f): Modifier {
+fun Modifier.pressScale(interactionSource: MutableInteractionSource, pressedScale: Float = 0.98f): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = tween(durationMillis = EduMotion.FAST_MS),
         label = "press_scale"
     )
     return this.graphicsLayer {

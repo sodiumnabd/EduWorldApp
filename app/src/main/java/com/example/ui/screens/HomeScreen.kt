@@ -45,7 +45,7 @@ import com.example.ui.components.CourseSwitcherChip
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.LoadingSection
-import com.example.ui.components.subjectIconForKey
+import com.example.ui.components.subjectIconStyleForKey
 
 @Composable
 fun HomeScreen(
@@ -124,8 +124,7 @@ fun HomeScreen(
                             items(subjects, key = { "home_subj_${it.id}" }) { subject ->
                                 HomeSubjectCard(
                                     subject = subject,
-                                    onClick = { onOpenSubject(activeCourse, subject) },
-                                    modifier = Modifier.animateItem()
+                                    onClick = { onOpenSubject(activeCourse, subject) }
                                 )
                             }
                         }
@@ -158,17 +157,18 @@ private fun HomeSubjectCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.padding(16.dp)
         ) {
+            val iconStyle = subjectIconStyleForKey(subject.iconKey)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(iconStyle.container)
             ) {
                 Icon(
-                    imageVector = subjectIconForKey(subject.iconKey),
+                    imageVector = iconStyle.icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = iconStyle.tint,
                     modifier = Modifier.size(24.dp)
                 )
             }

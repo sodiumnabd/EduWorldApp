@@ -15,6 +15,7 @@ import com.example.data.Lesson
 import com.example.data.McqQuestion
 import com.example.data.Question
 import com.example.data.StarterCurriculumSeeder
+import com.example.data.SubChapter
 import com.example.data.SubSubject
 import com.example.data.Subject
 import com.example.data.UiState
@@ -191,6 +192,22 @@ class EduWorldViewModel(
                     val fsError = unwrapFirestoreError(error)
                     if (fsError == null && error is CancellationException) throw error
                     emit(UiState.Error((fsError ?: error).localizedMessage ?: "Failed to load chapters."))
+                }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val selectedSubChaptersState: StateFlow<UiState<List<SubChapter>>> =
+        combine(_selectedCourseId, _selectedSubjectId, _selectedSubSubjectId, _selectedChapterId) { cId, sId, ssId, chId ->
+            listOf(cId, sId, ssId, chId)
+        }.flatMapLatest { ids ->
+            val (cId, sId, ssId, chId) = ids
+            if (cId.isNullOrBlank() || sId.isNullOrBlank() || ssId.isNullOrBlank() || chId.isNullOrBlank())
+                flowOf<UiState<List<SubChapter>>>(UiState.Success(emptyList()))
+            else repo.observeSubChapters(uid, cId, sId, ssId, chId)
+                .map<List<SubChapter>, UiState<List<SubChapter>>> { UiState.Success(it) }
+                .catch { error ->
+                    val fsError = unwrapFirestoreError(error)
+                    if (fsError == null && error is CancellationException) throw error
+                    emit(UiState.Error((fsError ?: error).localizedMessage ?: "Failed to load sub-chapters."))
                 }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
@@ -456,6 +473,43 @@ class EduWorldViewModel(
     fun deleteChapter(courseId: String, subjectId: String, subSubjectId: String, chapterId: String) =
         runMutation("Chapter deleted") { repo.deleteChapter(courseId, subjectId, subSubjectId, chapterId) }
 
+    fun saveSubChapter(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        subChapterId: String?,
+        term: AcademicTerm,
+        title: String,
+        overview: String,
+        orderIndex: Int
+    ) = runMutation(if (subChapterId == null) "Sub-chapter added!" else "Sub-chapter updated!") {
+        repo.saveSubChapter(courseId, subjectId, subSubjectId, chapterId, subChapterId, term, title, overview, orderIndex)
+    }
+
+    fun swapSubChapterOrder(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        first: SubChapter,
+        second: SubChapter,
+        firstNewOrder: Int,
+        secondNewOrder: Int
+    ) = runMutation {
+        repo.swapSubChapterOrder(courseId, subjectId, subSubjectId, chapterId, first, second, firstNewOrder, secondNewOrder)
+    }
+
+    fun deleteSubChapter(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        subChapterId: String
+    ) = runMutation("Sub-chapter deleted") {
+        repo.deleteSubChapter(courseId, subjectId, subSubjectId, chapterId, subChapterId)
+    }
+
     fun saveLesson(
         courseId: String,
         subjectId: String,
@@ -470,11 +524,12 @@ class EduWorldViewModel(
         notesText: String,
         links: List<ClassLink>,
         notePoints: List<String>,
-        orderIndex: Int
+        orderIndex: Int,
+        subChapterId: String = ""
     ) = runMutation(if (lessonId == null) "Class added to ${term.label}!" else "Class updated!") {
         repo.saveLesson(
             courseId, subjectId, subSubjectId, chapterId, lessonId, term, title,
-            durationMinutes, videoUrl, summary, notesText, links, notePoints, orderIndex
+            durationMinutes, videoUrl, summary, notesText, links, notePoints, orderIndex, subChapterId
         )
     }
 
@@ -495,9 +550,10 @@ class EduWorldViewModel(
         term: AcademicTerm,
         question: String,
         answer: String,
-        orderIndex: Int
+        orderIndex: Int,
+        subChapterId: String = ""
     ) = runMutation(if (qnaId == null) "Q&A added!" else "Q&A updated!") {
-        repo.saveChapterQna(courseId, subjectId, subSubjectId, chapterId, qnaId, term, question, answer, orderIndex)
+        repo.saveChapterQna(courseId, subjectId, subSubjectId, chapterId, qnaId, term, question, answer, orderIndex, subChapterId)
     }
 
     fun swapChapterQnaOrder(
@@ -518,9 +574,10 @@ class EduWorldViewModel(
         title: String,
         description: String,
         durationMinutes: Int,
-        questions: List<McqQuestion>
+        questions: List<McqQuestion>,
+        subChapterId: String = ""
     ) = runMutation(if (examId == null) "Exam added to ${term.label}!" else "Exam updated!") {
-        repo.saveExam(courseId, subjectId, subSubjectId, chapterId, examId, term, title, description, durationMinutes, questions)
+        repo.saveExam(courseId, subjectId, subSubjectId, chapterId, examId, term, title, description, durationMinutes, questions, subChapterId)
     }
 
     fun deleteExam(courseId: String, subjectId: String, subSubjectId: String, chapterId: String, examId: String) =

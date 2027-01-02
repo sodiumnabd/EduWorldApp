@@ -188,8 +188,7 @@ fun CoursesScreen(
                                     course = course,
                                     isEnrolled = false,
                                     onActionClick = { onSelectCourseToEnroll(course) },
-                                    onCardClick = { onSelectCourseToEnroll(course) },
-                                    modifier = Modifier.animateItem()
+                                    onCardClick = { onSelectCourseToEnroll(course) }
                                 )
                             }
                         }

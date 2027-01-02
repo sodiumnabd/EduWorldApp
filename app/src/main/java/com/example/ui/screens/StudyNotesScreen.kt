@@ -24,9 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,8 +53,6 @@ import com.example.ui.components.EmptyStateCard
 @Composable
 fun StudyNotesScreen(
     lesson: Lesson,
-    isCompleted: Boolean,
-    onToggleComplete: () -> Unit,
     onOpenClass: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -98,19 +94,6 @@ fun StudyNotesScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onToggleComplete,
-                        modifier = Modifier.testTag("study_notes_complete_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isCompleted) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                            contentDescription = if (isCompleted) "Mark incomplete" else "Mark completed",
-                            tint = if (isCompleted) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

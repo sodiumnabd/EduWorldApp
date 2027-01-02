@@ -22,16 +22,34 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BusinessCenter
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Engineering
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -77,12 +96,76 @@ fun courseBannerRes(bannerKey: String): Int = when (bannerKey.lowercase()) {
     else -> R.drawable.img_login_hero_1798807708044
 }
 
-fun subjectIconForKey(iconKey: String): ImageVector = when (iconKey.lowercase()) {
-    "bolt", "physics" -> Icons.Rounded.Bolt
-    "science", "chemistry" -> Icons.Rounded.Science
-    "calculate", "math" -> Icons.Rounded.Calculate
-    "history", "humanities" -> Icons.Rounded.HistoryEdu
-    else -> Icons.AutoMirrored.Rounded.MenuBook
+data class SubjectIconSpec(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+    val lightTint: Color,
+    val lightContainer: Color,
+    val darkTint: Color,
+    val darkContainer: Color
+)
+
+data class ResolvedSubjectIconStyle(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val container: Color
+)
+
+val subjectIconCatalog: List<SubjectIconSpec> = listOf(
+    SubjectIconSpec("book", "General", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF1D4ED8), Color(0xFFDBEAFE), Color(0xFF93C5FD), Color(0xFF1E3A5F)),
+    SubjectIconSpec("bolt", "Physics", Icons.Rounded.Bolt, Color(0xFFD97706), Color(0xFFFEF3C7), Color(0xFFFCD34D), Color(0xFF452C0A)),
+    SubjectIconSpec("science", "Chemistry", Icons.Rounded.Science, Color(0xFF0F766E), Color(0xFFCCFBF1), Color(0xFF5EEAD4), Color(0xFF113836)),
+    SubjectIconSpec("biotech", "Biology", Icons.Rounded.Biotech, Color(0xFF15803D), Color(0xFFDCFCE7), Color(0xFF86EFAC), Color(0xFF123822)),
+    SubjectIconSpec("calculate", "Math", Icons.Rounded.Calculate, Color(0xFF4338CA), Color(0xFFE0E7FF), Color(0xFFA5B4FC), Color(0xFF232255)),
+    SubjectIconSpec("architecture", "Geometry", Icons.Rounded.Architecture, Color(0xFF0369A1), Color(0xFFE0F2FE), Color(0xFF7DD3FC), Color(0xFF0F3147)),
+    SubjectIconSpec("code", "ICT / Code", Icons.Rounded.Code, Color(0xFF7C3AED), Color(0xFFEDE9FE), Color(0xFFC4B5FD), Color(0xFF2F1F56)),
+    SubjectIconSpec("translate", "English", Icons.Rounded.Translate, Color(0xFFBE123C), Color(0xFFFFE4E6), Color(0xFFFDA4AF), Color(0xFF4A1826)),
+    SubjectIconSpec("stories", "Bangla", Icons.Rounded.AutoStories, Color(0xFFA21CAF), Color(0xFFFAE8FF), Color(0xFFF0ABFC), Color(0xFF421947)),
+    SubjectIconSpec("history", "History", Icons.Rounded.HistoryEdu, Color(0xFF9A3412), Color(0xFFFFEDD5), Color(0xFFFDBA74), Color(0xFF452110)),
+    SubjectIconSpec("public", "Geography", Icons.Rounded.Public, Color(0xFF0E7490), Color(0xFFCFFAFE), Color(0xFF67E8F9), Color(0xFF10343E)),
+    SubjectIconSpec("gavel", "Civics", Icons.Rounded.Gavel, Color(0xFF334155), Color(0xFFE2E8F0), Color(0xFFCBD5E1), Color(0xFF252F3F)),
+    SubjectIconSpec("trending_up", "Economics", Icons.AutoMirrored.Rounded.TrendingUp, Color(0xFF4D7C0F), Color(0xFFECFCCB), Color(0xFFBEF264), Color(0xFF26380F)),
+    SubjectIconSpec("account_balance", "Accounting", Icons.Rounded.AccountBalance, Color(0xFF0F4C81), Color(0xFFD6E9F8), Color(0xFF7EC0EE), Color(0xFF142D46)),
+    SubjectIconSpec("business", "Business", Icons.Rounded.BusinessCenter, Color(0xFF92400E), Color(0xFFFDE68A).copy(alpha = 0.7f), Color(0xFFFBBF24), Color(0xFF3D280C)),
+    SubjectIconSpec("eco", "Environment", Icons.Rounded.Eco, Color(0xFF166534), Color(0xFFD1FAE5), Color(0xFF6EE7B7), Color(0xFF113626)),
+    SubjectIconSpec("health", "Health", Icons.Rounded.HealthAndSafety, Color(0xFFB91C1C), Color(0xFFFEE2E2), Color(0xFFFCA5A5), Color(0xFF471818)),
+    SubjectIconSpec("psychology", "Psychology", Icons.Rounded.Psychology, Color(0xFF86198F), Color(0xFFF5D0FE), Color(0xFFE879F9), Color(0xFF3B1542)),
+    SubjectIconSpec("astronomy", "Astronomy", Icons.Rounded.AutoAwesome, Color(0xFF3730A3), Color(0xFFDDD6FE), Color(0xFFB4A5FC), Color(0xFF211C52)),
+    SubjectIconSpec("engineering", "Engineering", Icons.Rounded.Engineering, Color(0xFF475569), Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFF212B38)),
+    SubjectIconSpec("palette", "Art", Icons.Rounded.Palette, Color(0xFFC2410C), Color(0xFFFFE4D6), Color(0xFFFB923C), Color(0xFF472011)),
+    SubjectIconSpec("music", "Music", Icons.Rounded.MusicNote, Color(0xFFBE185D), Color(0xFFFCE7F3), Color(0xFFF9A8D4), Color(0xFF45162E)),
+    SubjectIconSpec("sports", "Sports", Icons.Rounded.SportsSoccer, Color(0xFF047857), Color(0xFFD1FAE5), Color(0xFF34D399), Color(0xFF0E382B)),
+    SubjectIconSpec("religion", "Religion", Icons.Rounded.Mosque, Color(0xFF3F6212), Color(0xFFE9F5DB), Color(0xFFA3E635), Color(0xFF223311))
+)
+
+fun subjectIconSpecForKey(iconKey: String): SubjectIconSpec {
+    val norm = iconKey.trim().lowercase()
+    return when (norm) {
+        "physics" -> subjectIconCatalog.first { it.key == "bolt" }
+        "chemistry" -> subjectIconCatalog.first { it.key == "science" }
+        "math" -> subjectIconCatalog.first { it.key == "calculate" }
+        "humanities" -> subjectIconCatalog.first { it.key == "history" }
+        "ict" -> subjectIconCatalog.first { it.key == "code" }
+        else -> subjectIconCatalog.firstOrNull { it.key == norm } ?: subjectIconCatalog.first()
+    }
+}
+
+fun subjectIconForKey(iconKey: String): ImageVector = subjectIconSpecForKey(iconKey).icon
+
+@Composable
+fun subjectIconStyleForKey(iconKey: String): ResolvedSubjectIconStyle {
+    val spec = subjectIconSpecForKey(iconKey)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return ResolvedSubjectIconStyle(
+        key = spec.key,
+        label = spec.label,
+        icon = spec.icon,
+        tint = if (isDark) spec.darkTint else spec.lightTint,
+        container = if (isDark) spec.darkContainer else spec.lightContainer
+    )
 }
 
 @Composable

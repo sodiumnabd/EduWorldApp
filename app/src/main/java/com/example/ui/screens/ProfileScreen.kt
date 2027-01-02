@@ -24,10 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -81,7 +81,10 @@ fun ProfileScreen(
 
     val name = profile?.displayName?.ifBlank { fallbackName } ?: fallbackName
     val email = profile?.email?.ifBlank { fallbackEmail } ?: fallbackEmail
-    val completedLessons = profile?.completedLessonIds?.size ?: 0
+    val avgExamScore = if (recentAttempts.isEmpty()) "—" else {
+        val avg = recentAttempts.map { it.score.toFloat() / it.totalQuestions.coerceAtLeast(1) * 100f }.average()
+        "${avg.toInt()}%"
+    }
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -191,15 +194,15 @@ fun ProfileScreen(
                     modifier = Modifier.weight(1f)
                 )
                 ProfileStatCard(
-                    icon = Icons.Rounded.CheckCircle,
-                    value = "$completedLessons",
-                    label = "Classes Done",
+                    icon = Icons.Rounded.Quiz,
+                    value = "${recentAttempts.size}",
+                    label = "Exams Taken",
                     modifier = Modifier.weight(1f)
                 )
                 ProfileStatCard(
                     icon = Icons.Rounded.EmojiEvents,
-                    value = "${recentAttempts.size}",
-                    label = "Exams Taken",
+                    value = avgExamScore,
+                    label = "Avg Score",
                     modifier = Modifier.weight(1f)
                 )
             }

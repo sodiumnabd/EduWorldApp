@@ -96,11 +96,23 @@ service cloud.firestore {
         (!('term' in data) || isValidTerm(data.term));
     }
 
+    function isValidSubChapter(data, courseId, subjectId, subSubjectId, chapterId) {
+      return data.courseId == courseId &&
+        data.subjectId == subjectId &&
+        data.subSubjectId == subSubjectId &&
+        data.chapterId == chapterId &&
+        isValidTerm(data.term) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.overview is string && data.overview.size() <= 800 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500;
+    }
+
     function isValidLesson(data, courseId, subjectId, subSubjectId, chapterId) {
       return data.courseId == courseId &&
         data.subjectId == subjectId &&
         data.subSubjectId == subSubjectId &&
         data.chapterId == chapterId &&
+        (!('subChapterId' in data) || (data.subChapterId is string && data.subChapterId.size() <= 128)) &&
         isValidTerm(data.term) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
         (!('instructor' in data) || (data.instructor is string && data.instructor.size() <= 100)) &&
@@ -118,6 +130,7 @@ service cloud.firestore {
         data.subjectId == subjectId &&
         data.subSubjectId == subSubjectId &&
         data.chapterId == chapterId &&
+        (!('subChapterId' in data) || (data.subChapterId is string && data.subChapterId.size() <= 128)) &&
         isValidTerm(data.term) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
         data.description is string && data.description.size() <= 600 &&
@@ -131,6 +144,7 @@ service cloud.firestore {
         data.subjectId == subjectId &&
         data.subSubjectId == subSubjectId &&
         data.chapterId == chapterId &&
+        (!('subChapterId' in data) || (data.subChapterId is string && data.subChapterId.size() <= 128)) &&
         isValidTerm(data.term) &&
         data.question is string && data.question.size() >= 2 && data.question.size() <= 400 &&
         data.answer is string && data.answer.size() >= 2 && data.answer.size() <= 4000 &&
@@ -293,6 +307,28 @@ service cloud.firestore {
 
             allow delete: if isAdmin() && isValidId(courseId) && isValidId(subjectId) && isValidId(subSubjectId) && isValidId(chapterId);
 
+            match /subChapters/{subChapterId} {
+              allow get: if isSignedIn() && isValidId(chapterId) && isValidId(subChapterId);
+              allow list: if isSignedIn() && isValidId(chapterId);
+
+              allow create: if isAdmin() &&
+                isValidId(chapterId) && isValidId(subChapterId) &&
+                incoming().keys().hasAll(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'title', 'overview', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'title', 'overview', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                isValidTimestamp(incoming().createdAt) &&
+                isValidTimestamp(incoming().updatedAt) &&
+                isValidSubChapter(incoming(), courseId, subjectId, subSubjectId, chapterId);
+
+              allow update: if isAdmin() &&
+                isValidId(chapterId) && isValidId(subChapterId) &&
+                isValidSubChapter(incoming(), courseId, subjectId, subSubjectId, chapterId) &&
+                incoming().createdAt == existing().createdAt &&
+                isValidTimestamp(incoming().updatedAt) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['term', 'title', 'overview', 'orderIndex', 'updatedAt']);
+
+              allow delete: if isAdmin() && isValidId(chapterId) && isValidId(subChapterId);
+            }
+
             match /lessons/{lessonId} {
               allow get: if isSignedIn() && isValidId(chapterId) && isValidId(lessonId);
               allow list: if isSignedIn() && isValidId(chapterId);
@@ -300,7 +336,7 @@ service cloud.firestore {
               allow create: if isAdmin() &&
                 isValidId(chapterId) && isValidId(lessonId) &&
                 incoming().keys().hasAll(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'title', 'durationMinutes', 'summary', 'notesText', 'orderIndex', 'createdAt', 'updatedAt']) &&
-                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'title', 'instructor', 'durationMinutes', 'videoUrl', 'links', 'notePoints', 'summary', 'notesText', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'subChapterId', 'term', 'title', 'instructor', 'durationMinutes', 'videoUrl', 'links', 'notePoints', 'summary', 'notesText', 'orderIndex', 'createdAt', 'updatedAt']) &&
                 isValidTimestamp(incoming().createdAt) &&
                 isValidTimestamp(incoming().updatedAt) &&
                 isValidLesson(incoming(), courseId, subjectId, subSubjectId, chapterId);
@@ -310,7 +346,7 @@ service cloud.firestore {
                 isValidLesson(incoming(), courseId, subjectId, subSubjectId, chapterId) &&
                 incoming().createdAt == existing().createdAt &&
                 isValidTimestamp(incoming().updatedAt) &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['term', 'title', 'instructor', 'durationMinutes', 'videoUrl', 'links', 'notePoints', 'summary', 'notesText', 'orderIndex', 'updatedAt']);
+                incoming().diff(existing()).affectedKeys().hasOnly(['subChapterId', 'term', 'title', 'instructor', 'durationMinutes', 'videoUrl', 'links', 'notePoints', 'summary', 'notesText', 'orderIndex', 'updatedAt']);
 
               allow delete: if isAdmin() && isValidId(chapterId) && isValidId(lessonId);
             }
@@ -322,7 +358,7 @@ service cloud.firestore {
               allow create: if isAdmin() &&
                 isValidId(chapterId) && isValidId(examId) &&
                 incoming().keys().hasAll(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'title', 'description', 'durationMinutes', 'questions', 'createdAt', 'updatedAt']) &&
-                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'title', 'description', 'durationMinutes', 'questions', 'createdAt', 'updatedAt']) &&
+                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'subChapterId', 'term', 'title', 'description', 'durationMinutes', 'questions', 'createdAt', 'updatedAt']) &&
                 isValidTimestamp(incoming().createdAt) &&
                 isValidTimestamp(incoming().updatedAt) &&
                 isValidExam(incoming(), courseId, subjectId, subSubjectId, chapterId);
@@ -332,7 +368,7 @@ service cloud.firestore {
                 isValidExam(incoming(), courseId, subjectId, subSubjectId, chapterId) &&
                 incoming().createdAt == existing().createdAt &&
                 isValidTimestamp(incoming().updatedAt) &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['term', 'title', 'description', 'durationMinutes', 'questions', 'updatedAt']);
+                incoming().diff(existing()).affectedKeys().hasOnly(['subChapterId', 'term', 'title', 'description', 'durationMinutes', 'questions', 'updatedAt']);
 
               allow delete: if isAdmin() && isValidId(chapterId) && isValidId(examId);
             }
@@ -344,7 +380,7 @@ service cloud.firestore {
               allow create: if isAdmin() &&
                 isValidId(chapterId) && isValidId(qnaId) &&
                 incoming().keys().hasAll(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'question', 'answer', 'orderIndex', 'createdAt', 'updatedAt']) &&
-                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'term', 'question', 'answer', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                incoming().keys().hasOnly(['courseId', 'subjectId', 'subSubjectId', 'chapterId', 'subChapterId', 'term', 'question', 'answer', 'orderIndex', 'createdAt', 'updatedAt']) &&
                 isValidTimestamp(incoming().createdAt) &&
                 isValidTimestamp(incoming().updatedAt) &&
                 isValidChapterQna(incoming(), courseId, subjectId, subSubjectId, chapterId);
@@ -354,7 +390,7 @@ service cloud.firestore {
                 isValidChapterQna(incoming(), courseId, subjectId, subSubjectId, chapterId) &&
                 incoming().createdAt == existing().createdAt &&
                 isValidTimestamp(incoming().updatedAt) &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['term', 'question', 'answer', 'orderIndex', 'updatedAt']);
+                incoming().diff(existing()).affectedKeys().hasOnly(['subChapterId', 'term', 'question', 'answer', 'orderIndex', 'updatedAt']);
 
               allow delete: if isAdmin() && isValidId(chapterId) && isValidId(qnaId);
             }

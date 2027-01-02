@@ -122,12 +122,31 @@ data class Chapter(
 
 @Keep
 @IgnoreExtraProperties
+data class SubChapter(
+    @DocumentId val id: String = "",
+    val courseId: String = "",
+    val subjectId: String = "",
+    val subSubjectId: String = "",
+    val chapterId: String = "",
+    val term: String = AcademicTerm.HALF_YEARLY.storageKey,
+    val title: String = "",
+    val overview: String = "",
+    val orderIndex: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val academicTerm: AcademicTerm get() = AcademicTerm.fromRaw(term)
+}
+
+@Keep
+@IgnoreExtraProperties
 data class Lesson(
     @DocumentId val id: String = "",
     val courseId: String = "",
     val subjectId: String = "",
     val subSubjectId: String = "",
     val chapterId: String = "",
+    val subChapterId: String = "",
     val term: String = AcademicTerm.HALF_YEARLY.storageKey,
     val title: String = "",
     val durationMinutes: Int = 15,
@@ -173,6 +192,7 @@ data class ChapterQna(
     val subjectId: String = "",
     val subSubjectId: String = "",
     val chapterId: String = "",
+    val subChapterId: String = "",
     val term: String = AcademicTerm.HALF_YEARLY.storageKey,
     val question: String = "",
     val answer: String = "",
@@ -200,6 +220,7 @@ data class Exam(
     val subjectId: String = "",
     val subSubjectId: String = "",
     val chapterId: String = "",
+    val subChapterId: String = "",
     val term: String = AcademicTerm.HALF_YEARLY.storageKey,
     val title: String = "",
     val description: String = "",
