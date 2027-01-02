@@ -44,9 +44,16 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         }
 
     // --- Admin Role Check ---
+    fun isImmediateAdmin(user: FirebaseUser): Boolean {
+        val matchesPrimary = user.email?.trim().equals(DEFAULT_ADMIN_EMAIL, ignoreCase = true)
+        val matchesGoogleProvider = user.providerData.any {
+            it.providerId == "google.com" && it.email?.trim().equals(DEFAULT_ADMIN_EMAIL, ignoreCase = true)
+        }
+        return user.isEmailVerified && (matchesPrimary || matchesGoogleProvider)
+    }
+
     suspend fun checkIsAdmin(user: FirebaseUser): Boolean {
-        val verifiedEmail = user.isEmailVerified && user.email.equals(DEFAULT_ADMIN_EMAIL, ignoreCase = true)
-        if (verifiedEmail) return true
+        if (isImmediateAdmin(user)) return true
         return try {
             val doc = db.collection("admins").document(user.uid).get().await()
             doc.exists()

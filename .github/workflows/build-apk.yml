@@ -83,6 +83,22 @@ jobs:
           fi
           echo "Temporary ./debug.keystore verified."
 
+      - name: Read signing certificate fingerprints
+        id: cert_fingerprints
+        run: |
+          set -euo pipefail
+          KEYTOOL_BIN="keytool"
+          if [ -n "${JAVA_HOME:-}" ] && [ -x "${JAVA_HOME}/bin/keytool" ]; then
+            KEYTOOL_BIN="${JAVA_HOME}/bin/keytool"
+          fi
+          CERT_INFO="$("$KEYTOOL_BIN" -list -v -keystore ./debug.keystore -storepass android -alias androiddebugkey)"
+          SHA1="$(echo "$CERT_INFO" | awk '/SHA1:/{print $2}' | head -n 1)"
+          SHA256="$(echo "$CERT_INFO" | awk '/SHA256:/{print $2}' | head -n 1)"
+          echo "sha1=${SHA1}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-1: ${SHA1}"
+          echo "APK SHA-256: ${SHA256}"
+
       - name: Restore Firebase config from secret (optional)
         id: restore_google_services
         env:
@@ -176,6 +192,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ASSET_PATH: ${{ steps.prepare_asset.outputs.asset_path }}
+          CERT_SHA1: ${{ steps.cert_fingerprints.outputs.sha1 }}
+          CERT_SHA256: ${{ steps.cert_fingerprints.outputs.sha256 }}
         run: |
           set -euo pipefail
           gh --version
@@ -205,11 +223,13 @@ jobs:
           - GitHub Actions Run Number: ${GITHUB_RUN_NUMBER}
           - GitHub Actions Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
+          - **SHA-1 (add in Firebase Console for Google Sign-In):** \`${CERT_SHA1}\`
+          - **SHA-256:** \`${CERT_SHA256}\`
 
           Important:
           - This APK is intended for testing only.
           - This APK is not a Play Store production release.
-          - This APK is signed only with a temporary debug keystore.
+          - Set repository secret \`DEBUG_KEYSTORE_BASE64\` to keep the same SHA-1 across builds.
           EOF
 
           gh release create "$RELEASE_TAG" "$ASSET_PATH" \
@@ -231,6 +251,8 @@ jobs:
           ARTIFACT_OUTCOME: ${{ steps.upload_artifact.outcome }}
           RELEASE_TAG: ${{ steps.publish_release.outputs.release_tag }}
           RELEASE_TITLE: ${{ steps.publish_release.outputs.release_title }}
+          CERT_SHA1: ${{ steps.cert_fingerprints.outputs.sha1 }}
+          CERT_SHA256: ${{ steps.cert_fingerprints.outputs.sha256 }}
         run: |
           set -euo pipefail
           if [ "$RELEASE_OUTCOME" = "success" ]; then
@@ -240,6 +262,8 @@ jobs:
             echo "Release Title: ${RELEASE_TITLE}"
             echo "Release Page URL: ${RELEASE_URL}"
             echo "APK Filename: app-debug.apk"
+            echo "SHA-1: ${CERT_SHA1}"
+            echo "SHA-256: ${CERT_SHA256}"
             echo "DIRECT APK DOWNLOAD: ${DIRECT_APK_URL}"
             echo "Backup Actions artifact app-debug-apk remains available."
             {
@@ -251,6 +275,8 @@ jobs:
               echo "- **Release Title:** ${RELEASE_TITLE}"
               echo "- **Release Page:** ${RELEASE_URL}"
               echo "- **APK Filename:** \`app-debug.apk\`"
+              echo "- **SHA-1:** \`${CERT_SHA1}\`"
+              echo "- **SHA-256:** \`${CERT_SHA256}\`"
               echo "- **Backup Artifact:** \`app-debug-apk\` remains available in this workflow run."
             } >> "$GITHUB_STEP_SUMMARY"
           else

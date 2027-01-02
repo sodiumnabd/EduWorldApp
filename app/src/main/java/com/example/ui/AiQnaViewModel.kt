@@ -178,8 +178,23 @@ class AiQnaViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI tutor request failed", e)
-                _chatState.value = AiUiState.Error(e.localizedMessage ?: "Unable to reach AI tutor right now.")
+                _chatState.value = AiUiState.Error(formatAiError(e, "Unable to reach AI tutor right now."))
             }
+        }
+    }
+
+    private fun formatAiError(e: Exception, fallback: String): String {
+        val raw = (e.localizedMessage ?: e.message ?: e::class.java.simpleName).trim()
+        val lower = raw.lowercase()
+        return when {
+            "app check" in lower || "attestation" in lower || "appcheck" in lower ->
+                "AI verification (App Check) failed: $raw"
+            "403" in lower || "permission" in lower || "forbidden" in lower ->
+                "AI access blocked (403). Check App Check/Firebase AI config. ($raw)"
+            "404" in lower || "not found" in lower ->
+                "AI model unavailable right now. ($raw)"
+            raw.isNotBlank() -> raw
+            else -> fallback
         }
     }
 
@@ -247,7 +262,7 @@ class AiQnaViewModel : ViewModel() {
             } catch (e: Exception) {
                 Log.e(TAG, "AI question answer failed for $questionId", e)
                 _questionAiStates.update {
-                    it + (questionId to AiUiState.Error(e.localizedMessage ?: "Failed to generate AI answer."))
+                    it + (questionId to AiUiState.Error(formatAiError(e, "Failed to generate AI answer.")))
                 }
             }
         }

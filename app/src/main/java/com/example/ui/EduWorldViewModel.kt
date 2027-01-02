@@ -22,6 +22,7 @@ import com.example.data.UserProfile
 import com.example.data.unwrapFirestoreError
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +44,7 @@ class EduWorldViewModel(
     private val repo: EduWorldRepository
 ) : ViewModel() {
 
-    private val _isAdmin = MutableStateFlow(false)
+    private val _isAdmin = MutableStateFlow(repo.isImmediateAdmin(user))
     val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
@@ -243,8 +244,16 @@ class EduWorldViewModel(
 
     init {
         viewModelScope.launch {
+            if (!_isAdmin.value) {
+                runCatching { user.reload().await() }
+                if (repo.isImmediateAdmin(user)) {
+                    runCatching { user.getIdToken(true).await() }
+                }
+                _isAdmin.value = repo.checkIsAdmin(user)
+            }
+        }
+        viewModelScope.launch {
             repo.ensureUserProfile(user)
-            _isAdmin.value = repo.checkIsAdmin(user)
         }
     }
 
