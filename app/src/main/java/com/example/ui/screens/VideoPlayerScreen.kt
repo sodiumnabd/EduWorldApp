@@ -44,7 +44,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -52,7 +51,6 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Schedule
@@ -60,7 +58,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,7 +102,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.data.Lesson
 import com.example.ui.components.TermBadge
-import com.example.ui.theme.EmeraldSuccess
 
 sealed class VideoEngine {
     data object None : VideoEngine()
@@ -162,8 +158,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun VideoPlayerScreen(
     lesson: Lesson,
-    isCompleted: Boolean,
-    onToggleComplete: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -273,18 +267,8 @@ fun VideoPlayerScreen(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
                 )
-                IconButton(
-                    onClick = onToggleComplete,
-                    modifier = Modifier.testTag("video_complete_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = if (isCompleted) "Mark incomplete" else "Mark completed",
-                        tint = if (isCompleted) EmeraldSuccess else MaterialTheme.colorScheme.outline
-                    )
-                }
             }
 
             // Video Player Viewport
@@ -427,21 +411,6 @@ fun VideoPlayerScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-
-                FilledTonalButton(
-                    onClick = onToggleComplete,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (isCompleted) "Completed" else "Mark Class Completed")
                 }
 
                 Spacer(Modifier.height(12.dp))

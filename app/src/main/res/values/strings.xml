@@ -5,6 +5,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_courses">Courses</string>
     <string name="nav_qna">Q&amp;A</string>
+    <string name="nav_admin">Admin</string>
     <string name="term_half_yearly">Half-Yearly</string>
     <string name="term_annual">Annual</string>
     <string name="tab_classes">Classes</string>

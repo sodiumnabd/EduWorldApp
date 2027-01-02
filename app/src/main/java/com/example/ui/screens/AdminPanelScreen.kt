@@ -166,6 +166,7 @@ fun AdminPanelScreen(
     onDeleteExam: (String, String, String, String, String) -> Unit,
     onLoadStarterCurriculum: () -> Unit,
     onClose: () -> Unit,
+    showBackAtRoot: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     // 0: Overview, 1: Curriculum, 2: Students
@@ -246,12 +247,17 @@ fun AdminPanelScreen(
     Box(contentAlignment = Alignment.TopCenter, modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.widthIn(max = 820.dp).fillMaxSize()) {
             // Header
+            val showBackButton = showBackAtRoot || topTab != 0 || (topTab == 1 && level != AdminLevel.COURSES)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (showBackButton) 8.dp else 16.dp, vertical = 6.dp)
             ) {
-                IconButton(onClick = handleBack, modifier = Modifier.testTag("admin_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                if (showBackButton) {
+                    IconButton(onClick = handleBack, modifier = Modifier.testTag("admin_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

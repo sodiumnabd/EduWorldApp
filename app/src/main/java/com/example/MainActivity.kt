@@ -29,10 +29,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Home
@@ -179,7 +181,6 @@ private sealed class SessionMode {
 private sealed class AppOverlay {
     data object None : AppOverlay()
     data object Profile : AppOverlay()
-    data object AdminPanel : AppOverlay()
     data class CourseEnroll(val course: Course) : AppOverlay()
     data class CourseSubjects(val course: Course) : AppOverlay()
     data class SubSubjects(val course: Course, val subject: Subject) : AppOverlay()
@@ -208,10 +209,14 @@ private data class BottomNavTab(
     val tag: String
 )
 
-private val bottomNavTabs = listOf(
+private val studentNavTabs = listOf(
     BottomNavTab(R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
     BottomNavTab(R.string.nav_courses, Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "nav_courses"),
     BottomNavTab(R.string.nav_qna, Icons.Rounded.Forum, Icons.Outlined.Forum, "nav_qna")
+)
+
+private val adminNavTab = BottomNavTab(
+    R.string.nav_admin, Icons.Rounded.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, "nav_admin"
 )
 
 @Composable
@@ -541,6 +546,15 @@ private fun EduWorldShellContent(
     var selectedTab by remember { mutableIntStateOf(0) }
     var overlay by remember { mutableStateOf<AppOverlay>(AppOverlay.None) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val activeNavTabs = remember(isAdmin) {
+        if (isAdmin) studentNavTabs + adminNavTab else studentNavTabs
+    }
+
+    LaunchedEffect(isAdmin) {
+        if (!isAdmin && selectedTab >= studentNavTabs.size) {
+            selectedTab = 0
+        }
+    }
 
     LaunchedEffect(snackbarMessage) {
         if (snackbarMessage != null) {
@@ -630,7 +644,7 @@ private fun EduWorldShellContent(
             bottomBar = {
                 if (!useNavRail && overlay is AppOverlay.None) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        bottomNavTabs.forEachIndexed { idx, tab ->
+                        activeNavTabs.forEachIndexed { idx, tab ->
                             val selected = selectedTab == idx
                             NavigationBarItem(
                                 selected = selected,
@@ -659,7 +673,7 @@ private fun EduWorldShellContent(
                         containerColor = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxHeight()
                     ) {
-                        bottomNavTabs.forEachIndexed { idx, tab ->
+                        activeNavTabs.forEachIndexed { idx, tab ->
                             val selected = selectedTab == idx
                             NavigationRailItem(
                                 selected = selected,
@@ -681,7 +695,11 @@ private fun EduWorldShellContent(
                     AnimatedContent(
                         targetState = overlay,
                         transitionSpec = {
-                            EduMotion.overlayContentTransform(isPop = targetState is AppOverlay.None)
+                            if (initialState.usesFullScreenChrome() || targetState.usesFullScreenChrome()) {
+                                EduMotion.mediaFadeTransform()
+                            } else {
+                                EduMotion.overlayContentTransform(isPop = targetState is AppOverlay.None)
+                            }
                         },
                         label = "overlay_transition"
                     ) { current ->
@@ -697,52 +715,14 @@ private fun EduWorldShellContent(
                                 isDarkMode = isDarkMode,
                                 onToggleDarkMode = onToggleDarkMode,
                                 onBack = { overlay = AppOverlay.None },
-                                onOpenAdminPanel = { overlay = AppOverlay.AdminPanel },
+                                onOpenAdminPanel = {
+                                    overlay = AppOverlay.None
+                                    selectedTab = 3
+                                },
                                 onSignOut = {
                                     overlay = AppOverlay.None
                                     onSignOut()
                                 }
-                            )
-
-                            is AppOverlay.AdminPanel -> AdminPanelScreen(
-                                coursesState = coursesState,
-                                subjectsState = selectedSubjectsState,
-                                subSubjectsState = selectedSubSubjectsState,
-                                chaptersState = selectedChaptersState,
-                                lessonsState = selectedLessonsState,
-                                examsState = selectedExamsState,
-                                chapterQnaState = selectedChapterQnaState,
-                                allUsersState = allUsersState,
-                                allEnrollmentsState = allEnrollmentsState,
-                                allExamAttemptsState = allExamAttemptsState,
-                                isBusy = isBusy,
-                                onSelectCourse = onSelectCourse,
-                                onSelectSubject = onSelectSubject,
-                                onSelectSubSubject = onSelectSubSubject,
-                                onSelectChapter = onSelectChapter,
-                                onSaveCourse = onSaveCourse,
-                                onDuplicateCourse = onDuplicateCourse,
-                                onSwapCourseOrder = onSwapCourseOrder,
-                                onDeleteCourse = onDeleteCourse,
-                                onSaveSubject = onSaveSubject,
-                                onSwapSubjectOrder = onSwapSubjectOrder,
-                                onDeleteSubject = onDeleteSubject,
-                                onSaveSubSubject = onSaveSubSubject,
-                                onSwapSubSubjectOrder = onSwapSubSubjectOrder,
-                                onDeleteSubSubject = onDeleteSubSubject,
-                                onSaveChapter = onSaveChapter,
-                                onSwapChapterOrder = onSwapChapterOrder,
-                                onDeleteChapter = onDeleteChapter,
-                                onSaveLesson = onSaveLesson,
-                                onSwapLessonOrder = onSwapLessonOrder,
-                                onDeleteLesson = onDeleteLesson,
-                                onSaveChapterQna = onSaveChapterQna,
-                                onSwapChapterQnaOrder = onSwapChapterQnaOrder,
-                                onDeleteChapterQna = onDeleteChapterQna,
-                                onSaveExam = onSaveExam,
-                                onDeleteExam = onDeleteExam,
-                                onLoadStarterCurriculum = onLoadStarterCurriculum,
-                                onClose = { overlay = AppOverlay.None }
                             )
 
                             is AppOverlay.CourseEnroll -> CourseEnrollScreen(
@@ -882,11 +862,8 @@ private fun EduWorldShellContent(
                             }
 
                             is AppOverlay.VideoPlayer -> {
-                                val isDone = current.lesson.id in completedLessonIds
                                 VideoPlayerScreen(
                                     lesson = current.lesson,
-                                    isCompleted = isDone,
-                                    onToggleComplete = { onToggleLessonComplete(current.lesson.id, isDone) },
                                     onBack = { overlay = current.returnOverlay }
                                 )
                             }
@@ -923,7 +900,7 @@ private fun EduWorldShellContent(
                                                 overlay = AppOverlay.SubSubjects(course, subj)
                                             },
                                             onGoToCoursesTab = { selectedTab = 1 },
-                                            onOpenAdminPanel = { overlay = AppOverlay.AdminPanel }
+                                            onOpenAdminPanel = { selectedTab = 3 }
                                         )
 
                                         1 -> CoursesScreen(
@@ -935,7 +912,7 @@ private fun EduWorldShellContent(
                                             }
                                         )
 
-                                        else -> QnaScreen(
+                                        2 -> QnaScreen(
                                             activeCourseTitle = activeCourse?.title,
                                             aiMessages = aiMessages,
                                             aiChatState = aiChatState,
@@ -943,6 +920,50 @@ private fun EduWorldShellContent(
                                             onClearAiChat = aiVm::clearChat,
                                             onDismissAiError = aiVm::clearChatError
                                         )
+
+                                        else -> if (isAdmin) {
+                                            AdminPanelScreen(
+                                                coursesState = coursesState,
+                                                subjectsState = selectedSubjectsState,
+                                                subSubjectsState = selectedSubSubjectsState,
+                                                chaptersState = selectedChaptersState,
+                                                lessonsState = selectedLessonsState,
+                                                examsState = selectedExamsState,
+                                                chapterQnaState = selectedChapterQnaState,
+                                                allUsersState = allUsersState,
+                                                allEnrollmentsState = allEnrollmentsState,
+                                                allExamAttemptsState = allExamAttemptsState,
+                                                isBusy = isBusy,
+                                                onSelectCourse = onSelectCourse,
+                                                onSelectSubject = onSelectSubject,
+                                                onSelectSubSubject = onSelectSubSubject,
+                                                onSelectChapter = onSelectChapter,
+                                                onSaveCourse = onSaveCourse,
+                                                onDuplicateCourse = onDuplicateCourse,
+                                                onSwapCourseOrder = onSwapCourseOrder,
+                                                onDeleteCourse = onDeleteCourse,
+                                                onSaveSubject = onSaveSubject,
+                                                onSwapSubjectOrder = onSwapSubjectOrder,
+                                                onDeleteSubject = onDeleteSubject,
+                                                onSaveSubSubject = onSaveSubSubject,
+                                                onSwapSubSubjectOrder = onSwapSubSubjectOrder,
+                                                onDeleteSubSubject = onDeleteSubSubject,
+                                                onSaveChapter = onSaveChapter,
+                                                onSwapChapterOrder = onSwapChapterOrder,
+                                                onDeleteChapter = onDeleteChapter,
+                                                onSaveLesson = onSaveLesson,
+                                                onSwapLessonOrder = onSwapLessonOrder,
+                                                onDeleteLesson = onDeleteLesson,
+                                                onSaveChapterQna = onSaveChapterQna,
+                                                onSwapChapterQnaOrder = onSwapChapterQnaOrder,
+                                                onDeleteChapterQna = onDeleteChapterQna,
+                                                onSaveExam = onSaveExam,
+                                                onDeleteExam = onDeleteExam,
+                                                onLoadStarterCurriculum = onLoadStarterCurriculum,
+                                                onClose = { selectedTab = 0 },
+                                                showBackAtRoot = false
+                                            )
+                                        }
                                     }
                                 }
                             }
