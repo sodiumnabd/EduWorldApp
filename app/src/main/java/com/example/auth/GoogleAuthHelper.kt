@@ -35,6 +35,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -149,8 +150,28 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type returned.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val detail = (e.errorMessage?.toString() ?: e.message.orEmpty()).trim()
+            Log.w("Auth", "Google Sign-In cancelled/rejected: $detail", e)
+            val isLikelyConfigError = detail.contains("28444") ||
+                detail.contains("developer", ignoreCase = true) ||
+                detail.contains("reauth", ignoreCase = true) ||
+                detail.contains("sha", ignoreCase = true) ||
+                detail.contains("oauth", ignoreCase = true) ||
+                detail.contains("mismatch", ignoreCase = true) ||
+                detail.contains("12500") ||
+                detail.contains("failed", ignoreCase = true)
+            if (isLikelyConfigError) {
+                onAuthError("Google Sign-In rejected ($detail). Verify this APK's SHA-1 fingerprint is registered in Firebase Console.")
+            } else {
+                onAuthCancelled()
+            }
+        } catch (e: GetCredentialException) {
+            val detail = (e.errorMessage?.toString() ?: e.message.orEmpty()).ifBlank { e.type }
+            Log.e("Auth", "Google Sign-In credential error: ${e.type} - $detail", e)
+            val hint = if (detail.contains("28444") || detail.contains("developer", ignoreCase = true) || detail.contains("reauth", ignoreCase = true)) {
+                " Verify this APK's SHA-1 fingerprint is registered in Firebase Console."
+            } else ""
+            onAuthError("Google Sign-In failed: $detail$hint")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
