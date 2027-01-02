@@ -116,7 +116,7 @@ jobs:
 
       - name: Build debug APK
         id: build_apk
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleDebug -PappBuildNumber="${GITHUB_RUN_NUMBER}" --stacktrace --no-daemon
 
       - name: Clean up temporary Firebase config
         if: always() && steps.restore_google_services.outputs.created == 'true'

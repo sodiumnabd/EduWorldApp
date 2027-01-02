@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.eduworld.krmvzq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val ciBuildNumber = (project.findProperty("appBuildNumber") as? String)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    versionCode = if (ciBuildNumber > 0) ciBuildNumber else 1
+    versionName = if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0"
+    buildConfigField("int", "APP_BUILD_NUMBER", ciBuildNumber.toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

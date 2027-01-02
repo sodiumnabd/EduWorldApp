@@ -123,11 +123,16 @@ import com.example.ui.screens.StudyNotesScreen
 import com.example.ui.screens.SubSubjectsScreen
 import com.example.ui.screens.VideoPlayerScreen
 import com.example.ui.theme.EduWorldTheme
+import com.example.update.AppUpdateChecker
+import com.example.update.AppUpdateInfo
+import com.example.update.UpdateAvailableDialog
+import com.example.update.UpdateCheckResult
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 private const val PREFS_NAME = "eduworld_prefs"
 private const val KEY_DARK_MODE = "dark_mode"
@@ -546,8 +551,24 @@ private fun EduWorldShellContent(
     var selectedTab by remember { mutableIntStateOf(0) }
     var overlay by remember { mutableStateOf<AppOverlay>(AppOverlay.None) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val updateContext = LocalContext.current
+    val updateScope = rememberCoroutineScope()
+    var pendingUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+
     val activeNavTabs = remember(isAdmin) {
         if (isAdmin) studentNavTabs + adminNavTab else studentNavTabs
+    }
+
+    LaunchedEffect(Unit) {
+        if (AppUpdateChecker.currentBuildNumber > 0) {
+            val result = AppUpdateChecker.checkForUpdate()
+            if (result is UpdateCheckResult.Available &&
+                !AppUpdateChecker.isBuildDismissed(updateContext, result.info.buildNumber)
+            ) {
+                pendingUpdate = result.info
+            }
+        }
     }
 
     LaunchedEffect(isAdmin) {
@@ -722,6 +743,21 @@ private fun EduWorldShellContent(
                                 onSignOut = {
                                     overlay = AppOverlay.None
                                     onSignOut()
+                                },
+                                appVersionLabel = AppUpdateChecker.currentVersionLabel,
+                                isCheckingUpdate = isCheckingUpdate,
+                                onCheckForUpdate = {
+                                    updateScope.launch {
+                                        isCheckingUpdate = true
+                                        when (val res = AppUpdateChecker.checkForUpdate()) {
+                                            is UpdateCheckResult.Available -> pendingUpdate = res.info
+                                            is UpdateCheckResult.UpToDate ->
+                                                snackbarHostState.showSnackbar("You are on the latest build (#${res.latestBuild}).")
+                                            is UpdateCheckResult.Error ->
+                                                snackbarHostState.showSnackbar(res.message)
+                                        }
+                                        isCheckingUpdate = false
+                                    }
                                 }
                             )
 
@@ -971,6 +1007,26 @@ private fun EduWorldShellContent(
                     }
                 }
             }
+        }
+
+        val available = pendingUpdate
+        if (available != null) {
+            UpdateAvailableDialog(
+                update = available,
+                onDownload = {
+                    val opened = AppUpdateChecker.openDownloadInBrowser(updateContext, available.downloadUrl)
+                    pendingUpdate = null
+                    if (!opened) {
+                        updateScope.launch {
+                            snackbarHostState.showSnackbar("Could not open browser to download update.")
+                        }
+                    }
+                },
+                onLater = {
+                    AppUpdateChecker.dismissBuild(updateContext, available.buildNumber)
+                    pendingUpdate = null
+                }
+            )
         }
     }
 }
