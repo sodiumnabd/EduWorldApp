@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,6 +109,8 @@ fun CourseSubjectsScreen(
     subjectsState: UiState<List<Subject>>,
     onBack: () -> Unit,
     onSelectSubject: (Subject) -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -116,6 +119,8 @@ fun CourseSubjectsScreen(
         title = course.title,
         subtitle = "Select a subject to explore its sub-subjects",
         onBack = onBack,
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = modifier
     ) {
         when (subjectsState) {
@@ -158,6 +163,8 @@ fun SubSubjectsScreen(
     subSubjectsState: UiState<List<SubSubject>>,
     onBack: () -> Unit,
     onSelectSubSubject: (SubSubject) -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -166,6 +173,8 @@ fun SubSubjectsScreen(
         title = subject.title,
         subtitle = "Choose a sub-subject to view chapters",
         onBack = onBack,
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = modifier
     ) {
         when (subSubjectsState) {
@@ -198,6 +207,7 @@ fun SubSubjectsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChaptersScreen(
     courseTitle: String,
@@ -206,6 +216,8 @@ fun ChaptersScreen(
     chaptersState: UiState<List<Chapter>>,
     onBack: () -> Unit,
     onSelectChapter: (Chapter, AcademicTerm) -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -310,11 +322,16 @@ fun ChaptersScreen(
                 label = "chapters_term_transition",
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) { term ->
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                     when (chaptersState) {
                         is UiState.Loading -> item { LoadingSection("Loading ${term.label} chapters...") }
                         is UiState.Error -> item { ErrorBannerCard(chaptersState.message) }
@@ -343,6 +360,7 @@ fun ChaptersScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -361,6 +379,8 @@ fun ChapterDetailScreen(
     onOpenClass: (Lesson) -> Unit,
     onOpenStudyNotes: (Lesson) -> Unit,
     onRecordExamAttempt: (exam: Exam, score: Int, total: Int) -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeExam by remember { mutableStateOf<Exam?>(null) }
@@ -370,10 +390,10 @@ fun ChapterDetailScreen(
     val term = ctx.term
     val allSubChapters = (subChaptersState as? UiState.Success)?.data ?: emptyList()
     val chapterSubChapters = allSubChapters.filter { it.academicTerm == term }
-    val validSubChapterIds = remember(chapterSubChapters) { chapterSubChapters.map { it.id }.toSet() }
     val activeSubChapter = remember(activeSubChapterId, chapterSubChapters) {
         activeSubChapterId?.let { id -> chapterSubChapters.firstOrNull { it.id == id } }
     }
+    val showingSubChaptersOnly = activeSubChapter == null && chapterSubChapters.isNotEmpty()
 
     BackHandler {
         if (activeSubChapter != null) {
@@ -395,21 +415,21 @@ fun ChapterDetailScreen(
     val chapterLessons = if (activeSubChapter != null) {
         termLessons.filter { it.subChapterId == activeSubChapter.id }
     } else if (chapterSubChapters.isNotEmpty()) {
-        termLessons.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
+        emptyList()
     } else {
         termLessons
     }
     val chapterExams = if (activeSubChapter != null) {
         termExams.filter { it.subChapterId == activeSubChapter.id }
     } else if (chapterSubChapters.isNotEmpty()) {
-        termExams.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
+        emptyList()
     } else {
         termExams
     }
     val chapterQna = if (activeSubChapter != null) {
         termQna.filter { it.subChapterId == activeSubChapter.id }
     } else if (chapterSubChapters.isNotEmpty()) {
-        termQna.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
+        emptyList()
     } else {
         termQna
     }
@@ -475,213 +495,212 @@ fun ChapterDetailScreen(
                 TermBadge(term = term, modifier = Modifier.padding(end = 10.dp))
             }
 
-            // Section switcher pill bar: strictly displays ONLY the selected section
-            val sectionPills = listOf(
-                stringResource(R.string.tab_classes) to Icons.Rounded.PlayCircle,
-                stringResource(R.string.tab_exam) to Icons.Rounded.Quiz,
-                stringResource(R.string.tab_qna) to Icons.Rounded.Forum
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                sectionPills.forEachIndexed { idx, (label, icon) ->
-                    val selected = activeSectionIdx == idx
-                    Surface(
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(12.dp),
-                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { activeSectionIdx = idx }
-                            .testTag("chapter_jump_pill_$idx")
-                    ) {
-                        val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+            // Section switcher pill bar: hidden at chapter root when sub-chapters exist
+            if (!showingSubChaptersOnly) {
+                val sectionPills = listOf(
+                    stringResource(R.string.tab_classes) to Icons.Rounded.PlayCircle,
+                    stringResource(R.string.tab_exam) to Icons.Rounded.Quiz,
+                    stringResource(R.string.tab_qna) to Icons.Rounded.Forum
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    sectionPills.forEachIndexed { idx, (label, icon) ->
+                        val selected = activeSectionIdx == idx
+                        Surface(
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { activeSectionIdx = idx }
+                                .testTag("chapter_jump_pill_$idx")
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = fg,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = fg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = fg,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = fg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
 
             AnimatedContent(
-                targetState = activeSectionIdx to (activeSubChapter?.id ?: ""),
+                targetState = Triple(activeSectionIdx, activeSubChapter?.id ?: "", showingSubChaptersOnly),
                 transitionSpec = { EduMotion.tabContentTransform() },
                 label = "chapter_section_transition",
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-            ) { (section, _) ->
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { (section, _, subChaptersOnly) ->
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    // Show Sub-Chapters list at the Chapter root when sub-chapters exist
-                    if (activeSubChapter == null && chapterSubChapters.isNotEmpty()) {
-                        item(key = "sec_subchapters_header") {
-                            ChapterSectionHeader(
-                                icon = Icons.Rounded.FolderOpen,
-                                title = "Sub-Chapters",
-                                countText = "${chapterSubChapters.size}"
-                            )
-                        }
-                        items(chapterSubChapters, key = { "subch_${it.id}" }) { sc ->
-                            val cCount = termLessons.count { it.subChapterId == sc.id }
-                            val eCount = termExams.count { it.subChapterId == sc.id }
-                            val qCount = termQna.count { it.subChapterId == sc.id }
-                            val summaryParts = buildList {
-                                if (cCount > 0) add("$cCount ${if (cCount == 1) "class" else "classes"}")
-                                if (eCount > 0) add("$eCount ${if (eCount == 1) "exam" else "exams"}")
-                                if (qCount > 0) add("$qCount Q&A")
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (subChaptersOnly) {
+                            item(key = "sec_subchapters_header") {
+                                ChapterSectionHeader(
+                                    icon = Icons.Rounded.FolderOpen,
+                                    title = "Sub-Chapters",
+                                    countText = "${chapterSubChapters.size}"
+                                )
                             }
-                            val meta = if (summaryParts.isNotEmpty()) {
-                                summaryParts.joinToString(" • ")
-                            } else {
-                                sc.overview.ifBlank { "Open classes, exams & Q&A" }
-                            }
-                            HierarchyRowCard(
-                                leadingIcon = Icons.Rounded.FolderOpen,
-                                iconTint = MaterialTheme.colorScheme.secondary,
-                                iconContainer = MaterialTheme.colorScheme.secondaryContainer,
-                                badgeText = null,
-                                title = sc.title,
-                                subtitle = meta,
-                                onClick = { activeSubChapterId = sc.id },
-                                tag = "subchapter_row_${sc.id}"
-                            )
-                        }
-                    }
-
-                    val showGeneralHeader = activeSubChapter == null && chapterSubChapters.isNotEmpty()
-
-                    when (section) {
-                        0 -> {
-                            if (!showGeneralHeader || chapterLessons.isNotEmpty()) {
-                                item(key = "sec_classes_header") {
-                                    ChapterSectionHeader(
-                                        icon = Icons.Rounded.PlayCircle,
-                                        title = if (showGeneralHeader) "More ${stringResource(R.string.tab_classes)}" else stringResource(R.string.tab_classes),
-                                        countText = "${chapterLessons.size}"
-                                    )
+                            items(chapterSubChapters, key = { "subch_${it.id}" }) { sc ->
+                                val cCount = termLessons.count { it.subChapterId == sc.id }
+                                val eCount = termExams.count { it.subChapterId == sc.id }
+                                val qCount = termQna.count { it.subChapterId == sc.id }
+                                val summaryParts = buildList {
+                                    if (cCount > 0) add("$cCount ${if (cCount == 1) "class" else "classes"}")
+                                    if (eCount > 0) add("$eCount ${if (eCount == 1) "exam" else "exams"}")
+                                    if (qCount > 0) add("$qCount Q&A")
                                 }
+                                val meta = if (summaryParts.isNotEmpty()) {
+                                    summaryParts.joinToString(" • ")
+                                } else {
+                                    sc.overview.ifBlank { "Open classes, exams & Q&A" }
+                                }
+                                HierarchyRowCard(
+                                    leadingIcon = Icons.Rounded.FolderOpen,
+                                    iconTint = MaterialTheme.colorScheme.secondary,
+                                    iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                    badgeText = null,
+                                    title = sc.title,
+                                    subtitle = meta,
+                                    onClick = { activeSubChapterId = sc.id },
+                                    tag = "subchapter_row_${sc.id}"
+                                )
                             }
-                            when (lessonsState) {
-                                is UiState.Loading -> if (!showGeneralHeader) item(key = "classes_loading") { LoadingSection("Loading classes...") }
-                                is UiState.Error -> item(key = "classes_error") { ErrorBannerCard(lessonsState.message) }
-                                is UiState.Success -> {
-                                    if (chapterLessons.isEmpty() && !showGeneralHeader) {
-                                        item(key = "classes_empty") {
-                                            EmptyStateCard(
-                                                icon = Icons.Rounded.PlayCircle,
-                                                title = "No classes added yet",
-                                                subtitle = if (activeSubChapter != null)
-                                                    "Classes added inside ${activeSubChapter.title} will appear here."
-                                                else
-                                                    "Only classes added by the admin for this chapter appear here."
-                                            )
-                                        }
-                                    } else {
-                                        items(chapterLessons, key = { "les_${it.id}" }) { lesson ->
-                                            LessonVideoCard(
-                                                lesson = lesson,
-                                                onOpenClass = { onOpenClass(lesson) },
-                                                onOpenNotes = { onOpenStudyNotes(lesson) }
-                                            )
+                        } else {
+                            when (section) {
+                                0 -> {
+                                    item(key = "sec_classes_header") {
+                                        ChapterSectionHeader(
+                                            icon = Icons.Rounded.PlayCircle,
+                                            title = stringResource(R.string.tab_classes),
+                                            countText = "${chapterLessons.size}"
+                                        )
+                                    }
+                                    when (lessonsState) {
+                                        is UiState.Loading -> item(key = "classes_loading") { LoadingSection("Loading classes...") }
+                                        is UiState.Error -> item(key = "classes_error") { ErrorBannerCard(lessonsState.message) }
+                                        is UiState.Success -> {
+                                            if (chapterLessons.isEmpty()) {
+                                                item(key = "classes_empty") {
+                                                    EmptyStateCard(
+                                                        icon = Icons.Rounded.PlayCircle,
+                                                        title = "No classes added yet",
+                                                        subtitle = if (activeSubChapter != null)
+                                                            "Classes added inside ${activeSubChapter.title} will appear here."
+                                                        else
+                                                            "Only classes added by the admin for this chapter appear here."
+                                                    )
+                                                }
+                                            } else {
+                                                items(chapterLessons, key = { "les_${it.id}" }) { lesson ->
+                                                    LessonVideoCard(
+                                                        lesson = lesson,
+                                                        onOpenClass = { onOpenClass(lesson) },
+                                                        onOpenNotes = { onOpenStudyNotes(lesson) }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        1 -> {
-                            if (!showGeneralHeader || chapterExams.isNotEmpty()) {
-                                item(key = "sec_exam_header") {
-                                    ChapterSectionHeader(
-                                        icon = Icons.Rounded.Quiz,
-                                        title = if (showGeneralHeader) "More ${stringResource(R.string.tab_exam)}" else stringResource(R.string.tab_exam),
-                                        countText = "${chapterExams.size}"
-                                    )
-                                }
-                            }
-                            when (examsState) {
-                                is UiState.Loading -> if (!showGeneralHeader) item(key = "exams_loading") { LoadingSection("Loading exams...") }
-                                is UiState.Error -> item(key = "exams_error") { ErrorBannerCard(examsState.message) }
-                                is UiState.Success -> {
-                                    if (chapterExams.isEmpty() && !showGeneralHeader) {
-                                        item(key = "exams_empty") {
-                                            EmptyStateCard(
-                                                icon = Icons.Rounded.Quiz,
-                                                title = "No exams added yet",
-                                                subtitle = if (activeSubChapter != null)
-                                                    "Exams published inside ${activeSubChapter.title} will appear here."
-                                                else
-                                                    "Only exams published by the admin for this chapter appear here."
-                                            )
-                                        }
-                                    } else {
-                                        items(chapterExams, key = { "ex_${it.id}" }) { exam ->
-                                            val best = attempts
-                                                .filter { it.examId == exam.id }
-                                                .maxByOrNull { it.score.toFloat() / it.totalQuestions.coerceAtLeast(1) }
-                                            ExamCard(
-                                                exam = exam,
-                                                bestAttempt = best,
-                                                onStartExam = { activeExam = exam }
-                                            )
+                                1 -> {
+                                    item(key = "sec_exam_header") {
+                                        ChapterSectionHeader(
+                                            icon = Icons.Rounded.Quiz,
+                                            title = stringResource(R.string.tab_exam),
+                                            countText = "${chapterExams.size}"
+                                        )
+                                    }
+                                    when (examsState) {
+                                        is UiState.Loading -> item(key = "exams_loading") { LoadingSection("Loading exams...") }
+                                        is UiState.Error -> item(key = "exams_error") { ErrorBannerCard(examsState.message) }
+                                        is UiState.Success -> {
+                                            if (chapterExams.isEmpty()) {
+                                                item(key = "exams_empty") {
+                                                    EmptyStateCard(
+                                                        icon = Icons.Rounded.Quiz,
+                                                        title = "No exams added yet",
+                                                        subtitle = if (activeSubChapter != null)
+                                                            "Exams published inside ${activeSubChapter.title} will appear here."
+                                                        else
+                                                            "Only exams published by the admin for this chapter appear here."
+                                                    )
+                                                }
+                                            } else {
+                                                items(chapterExams, key = { "ex_${it.id}" }) { exam ->
+                                                    val best = attempts
+                                                        .filter { it.examId == exam.id }
+                                                        .maxByOrNull { it.score.toFloat() / it.totalQuestions.coerceAtLeast(1) }
+                                                    ExamCard(
+                                                        exam = exam,
+                                                        bestAttempt = best,
+                                                        onStartExam = { activeExam = exam }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        else -> {
-                            if (!showGeneralHeader || chapterQna.isNotEmpty()) {
-                                item(key = "sec_qna_header") {
-                                    ChapterSectionHeader(
-                                        icon = Icons.Rounded.Forum,
-                                        title = if (showGeneralHeader) "More ${stringResource(R.string.tab_qna)}" else stringResource(R.string.tab_qna),
-                                        countText = "${chapterQna.size}"
-                                    )
-                                }
-                            }
-                            when (chapterQnaState) {
-                                is UiState.Loading -> if (!showGeneralHeader) item(key = "qna_loading") { LoadingSection("Loading Q&A...") }
-                                is UiState.Error -> item(key = "qna_error") { ErrorBannerCard(chapterQnaState.message) }
-                                is UiState.Success -> {
-                                    if (chapterQna.isEmpty() && !showGeneralHeader) {
-                                        item(key = "qna_empty") {
-                                            EmptyStateCard(
-                                                icon = Icons.Rounded.Forum,
-                                                title = "No Q&A added yet",
-                                                subtitle = "Official questions and answers added by the admin will appear here."
-                                            )
-                                        }
-                                    } else {
-                                        items(chapterQna, key = { "cqna_${it.id}" }) { qna ->
-                                            ChapterQnaCard(qna = qna)
+                                else -> {
+                                    item(key = "sec_qna_header") {
+                                        ChapterSectionHeader(
+                                            icon = Icons.Rounded.Forum,
+                                            title = stringResource(R.string.tab_qna),
+                                            countText = "${chapterQna.size}"
+                                        )
+                                    }
+                                    when (chapterQnaState) {
+                                        is UiState.Loading -> item(key = "qna_loading") { LoadingSection("Loading Q&A...") }
+                                        is UiState.Error -> item(key = "qna_error") { ErrorBannerCard(chapterQnaState.message) }
+                                        is UiState.Success -> {
+                                            if (chapterQna.isEmpty()) {
+                                                item(key = "qna_empty") {
+                                                    EmptyStateCard(
+                                                        icon = Icons.Rounded.Forum,
+                                                        title = "No Q&A added yet",
+                                                        subtitle = "Official questions and answers added by the admin will appear here."
+                                                    )
+                                                }
+                                            } else {
+                                                items(chapterQna, key = { "cqna_${it.id}" }) { qna ->
+                                                    ChapterQnaCard(qna = qna)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1394,12 +1413,15 @@ private fun McqExamRunnerScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HierarchyListLayout(
     breadcrumb: String,
     title: String,
     subtitle: String,
     onBack: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
 ) {
@@ -1444,12 +1466,18 @@ private fun HierarchyListLayout(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-                content = content
-            )
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    content = content
+                )
+            }
         }
     }
 }

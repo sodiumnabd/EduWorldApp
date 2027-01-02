@@ -42,10 +42,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.auth.getAppCheckDebugSecret
 import com.example.ui.AiChatMessage
 import com.example.ui.AiUiState
 
@@ -91,6 +99,7 @@ private fun AiTutorChatSection(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val isBusy = chatState is AiUiState.Loading || chatState is AiUiState.Streaming
@@ -286,23 +295,63 @@ private fun AiTutorChatSection(
         }
 
         if (chatState is AiUiState.Error) {
+            val isAppCheckError = BuildConfig.DEBUG && (
+                chatState.message.contains("App Check", ignoreCase = true) ||
+                    chatState.message.contains("token is invalid", ignoreCase = true)
+                )
             Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
                     ) {
-                        Text(
-                            text = chatState.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onDismissError) { Text("Dismiss") }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = chatState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = onDismissError,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text("Dismiss") }
+                        }
+                        if (isAppCheckError) {
+                            Text(
+                                text = "Paste in Firebase Console → App Check → Apps → EduWorld → Manage debug tokens",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    val token = getAppCheckDebugSecret(context)
+                                    if (!token.isNullOrBlank()) {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", token))
+                                        Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "No debug token found yet", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("qna_copy_debug_token_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Copy Debug Token")
+                            }
+                        }
                     }
                 }
             }

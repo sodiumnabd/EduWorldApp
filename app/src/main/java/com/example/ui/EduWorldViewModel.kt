@@ -54,6 +54,9 @@ class EduWorldViewModel(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private fun <T> Flow<T>.asUiState(fallbackError: String): StateFlow<UiState<T>> =
         this.map<T, UiState<T>> { UiState.Success(it) }
             .catch { error ->
@@ -271,6 +274,42 @@ class EduWorldViewModel(
         }
         viewModelScope.launch {
             repo.ensureUserProfile(user)
+            repo.pruneExpiredExamAttempts(forAdmin = _isAdmin.value)
+        }
+    }
+
+    fun refreshData() {
+        if (_isRefreshing.value) return
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            val res = repo.refreshServerSnapshot(
+                courseId = _selectedCourseId.value ?: activeCourse.value?.id,
+                subjectId = _selectedSubjectId.value,
+                subSubjectId = _selectedSubSubjectId.value,
+                chapterId = _selectedChapterId.value,
+                isAdmin = _isAdmin.value
+            )
+            res.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage ?: "Refresh failed."
+            }
+            _isRefreshing.value = false
+        }
+    }
+
+    fun resetDatabase() {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repo.resetDatabase()
+            _isBusy.value = false
+            res.onSuccess { msg ->
+                _selectedCourseId.value = null
+                _selectedSubjectId.value = null
+                _selectedSubSubjectId.value = null
+                _selectedChapterId.value = null
+                _snackbarMessage.value = msg
+            }.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage ?: "Could not reset database."
+            }
         }
     }
 
@@ -418,7 +457,7 @@ class EduWorldViewModel(
         runMutation { repo.swapCourseOrder(first, second, firstNewOrder, secondNewOrder) }
 
     fun deleteCourse(courseId: String) =
-        runMutation("Course deleted") { repo.deleteCourse(courseId) }
+        runMutation("Course permanently deleted") { repo.deleteCourse(courseId) }
 
     fun saveSubject(
         courseId: String,
@@ -435,7 +474,7 @@ class EduWorldViewModel(
         runMutation { repo.swapSubjectOrder(courseId, first, second, firstNewOrder, secondNewOrder) }
 
     fun deleteSubject(courseId: String, subjectId: String, currentSubjectCount: Int) =
-        runMutation("Subject deleted") { repo.deleteSubject(courseId, subjectId, currentSubjectCount) }
+        runMutation("Subject permanently deleted") { repo.deleteSubject(courseId, subjectId, currentSubjectCount) }
 
     fun saveSubSubject(
         courseId: String,
@@ -452,7 +491,7 @@ class EduWorldViewModel(
         runMutation { repo.swapSubSubjectOrder(courseId, subjectId, first, second, firstNewOrder, secondNewOrder) }
 
     fun deleteSubSubject(courseId: String, subjectId: String, subSubjectId: String) =
-        runMutation("Sub-subject deleted") { repo.deleteSubSubject(courseId, subjectId, subSubjectId) }
+        runMutation("Sub-subject permanently deleted") { repo.deleteSubSubject(courseId, subjectId, subSubjectId) }
 
     fun saveChapter(
         courseId: String,
@@ -471,7 +510,7 @@ class EduWorldViewModel(
         runMutation { repo.swapChapterNumbers(courseId, subjectId, subSubjectId, first, second) }
 
     fun deleteChapter(courseId: String, subjectId: String, subSubjectId: String, chapterId: String) =
-        runMutation("Chapter deleted") { repo.deleteChapter(courseId, subjectId, subSubjectId, chapterId) }
+        runMutation("Chapter permanently deleted") { repo.deleteChapter(courseId, subjectId, subSubjectId, chapterId) }
 
     fun saveSubChapter(
         courseId: String,
@@ -506,7 +545,7 @@ class EduWorldViewModel(
         subSubjectId: String,
         chapterId: String,
         subChapterId: String
-    ) = runMutation("Sub-chapter deleted") {
+    ) = runMutation("Sub-chapter & its contents permanently deleted") {
         repo.deleteSubChapter(courseId, subjectId, subSubjectId, chapterId, subChapterId)
     }
 

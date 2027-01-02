@@ -37,10 +37,15 @@ import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PeopleOutline
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,6 +55,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +86,7 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.EmeraldSuccessContainer
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminOverviewTab(
     courses: List<Course>,
@@ -89,8 +97,14 @@ fun AdminOverviewTab(
     onAddCourse: () -> Unit,
     onOpenCurriculum: () -> Unit,
     onOpenStudents: () -> Unit,
-    onLoadStarterCurriculum: () -> Unit
+    onLoadStarterCurriculum: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
+    onResetDatabase: () -> Unit = {}
 ) {
+    var showResetDialog by remember { mutableStateOf(false) }
+    var resetConfirmText by remember { mutableStateOf("") }
+
     val paidCoursesCount = courses.count { it.isPaid }
     val avgPct = remember(attempts) {
         if (attempts.isEmpty()) 0
@@ -101,11 +115,16 @@ fun AdminOverviewTab(
     }
     val maxEnr = (enrollmentsByCourse.values.maxOrNull() ?: 1).coerceAtLeast(1)
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
         item(key = "kpi_grid_1") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 AdminKpiCard(Icons.Rounded.School, "Courses", "${courses.size}", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
@@ -245,6 +264,112 @@ fun AdminOverviewTab(
                 }
             }
         }
+
+        item(key = "danger_zone_card") {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                shape = MaterialTheme.shapes.large,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Text(
+                            text = "Danger Zone",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Text(
+                        text = "Permanently deletes all courses, subjects, chapters, sub-chapters, classes, exams, Q&A, enrollments, and exam scores from the database. User accounts are kept.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Button(
+                        onClick = {
+                            resetConfirmText = ""
+                            showResetDialog = true
+                        },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_reset_db_button")
+                    ) {
+                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Reset Entire Database")
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showResetDialog = false
+                resetConfirmText = ""
+            },
+            icon = {
+                Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+            },
+            title = { Text("Reset Entire Database?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "This permanently deletes ALL curriculum content, enrollments, Q&A, and exam scores from Firestore forever. This cannot be undone.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "Type RESET below to confirm:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    OutlinedTextField(
+                        value = resetConfirmText,
+                        onValueChange = { resetConfirmText = it },
+                        singleLine = true,
+                        placeholder = { Text("RESET") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_reset_db_confirm_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetDialog = false
+                        resetConfirmText = ""
+                        onResetDatabase()
+                    },
+                    enabled = resetConfirmText == "RESET",
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("admin_reset_db_confirm_button")
+                ) {
+                    Text("Delete Everything Forever")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showResetDialog = false
+                    resetConfirmText = ""
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -275,11 +400,14 @@ private fun AdminKpiCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminStudentsTab(
     usersState: UiState<List<UserProfile>>,
     enrollments: List<Enrollment>,
-    attempts: List<ExamAttempt>
+    attempts: List<ExamAttempt>,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var expandedUserId by remember { mutableStateOf<String?>(null) }
@@ -302,11 +430,16 @@ fun AdminStudentsTab(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("admin_students_search")
         )
 
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
             when (usersState) {
                 is UiState.Loading -> item { LoadingSection("Loading students...") }
                 is UiState.Error -> item { ErrorBannerCard(usersState.message) }
@@ -389,7 +522,7 @@ fun AdminStudentsTab(
                                                 }
                                             }
                                             if (stuAttempts.isNotEmpty()) {
-                                                Text("Recent Exam Results", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                                Text("Recent Exam Results (7 days)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                                 stuAttempts.take(4).forEach { a ->
                                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                                         Text(a.examTitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -412,6 +545,7 @@ fun AdminStudentsTab(
                 }
             }
         }
+    }
     }
 }
 

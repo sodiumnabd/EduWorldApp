@@ -3,13 +3,17 @@ package com.example.data
 import android.content.Context
 import com.example.R
 import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -17,6 +21,9 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+
+private const val EXAM_SCORE_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
+private const val DELETE_BATCH_LIMIT = 400
 
 class EduWorldRepository(private val db: FirebaseFirestore) {
 
@@ -149,9 +156,220 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         emitAll(
             db.collection("examAttempts")
                 .snapshots()
-                .map { snap -> snap.toObjects(ExamAttempt::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .map { snap ->
+                    val cutoffMs = System.currentTimeMillis() - EXAM_SCORE_RETENTION_MS
+                    snap.toObjects(ExamAttempt::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.submittedAt == null || it.submittedAt.toDate().time >= cutoffMs }
+                        .sortedByDescending { it.submittedAt?.seconds ?: 0L }
+                }
                 .handleStreamError(OperationType.LIST, "examAttempts", uid)
         )
+    }
+
+    // --- Batch Delete & Cascade Helpers ---
+    private suspend fun deleteDocRefs(refs: List<DocumentReference>) {
+        refs.distinctBy { it.path }.chunked(DELETE_BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(it) }
+            batch.commit().await()
+        }
+    }
+
+    private suspend fun deleteSubChapterCascadeInternal(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String,
+        subChapterId: String
+    ) {
+        val lessonsSnap = lessonsRef(courseId, subjectId, subSubjectId, chapterId)
+            .whereEqualTo("subChapterId", subChapterId).get(Source.SERVER).await()
+        val examsSnap = examsRef(courseId, subjectId, subSubjectId, chapterId)
+            .whereEqualTo("subChapterId", subChapterId).get(Source.SERVER).await()
+        val qnaSnap = chapterQnaRef(courseId, subjectId, subSubjectId, chapterId)
+            .whereEqualTo("subChapterId", subChapterId).get(Source.SERVER).await()
+
+        val refs = mutableListOf<DocumentReference>()
+        lessonsSnap.documents.forEach { refs.add(it.reference) }
+        examsSnap.documents.forEach { refs.add(it.reference) }
+        qnaSnap.documents.forEach { refs.add(it.reference) }
+
+        val examIds = examsSnap.documents.map { it.id }.toSet()
+        if (examIds.isNotEmpty()) {
+            val attemptsSnap = db.collection("examAttempts")
+                .whereEqualTo("chapterId", chapterId).get(Source.SERVER).await()
+            attemptsSnap.documents.filter { it.getString("examId") in examIds }
+                .forEach { refs.add(it.reference) }
+        }
+        refs.add(subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document(subChapterId))
+        deleteDocRefs(refs)
+    }
+
+    private suspend fun deleteChapterCascadeInternal(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String,
+        chapterId: String
+    ) {
+        val subChSnap = subChaptersRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+        val lessonsSnap = lessonsRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+        val examsSnap = examsRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+        val qnaSnap = chapterQnaRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+        val attemptsSnap = db.collection("examAttempts")
+            .whereEqualTo("chapterId", chapterId).get(Source.SERVER).await()
+        val questionsSnap = db.collection("questions")
+            .whereEqualTo("chapterId", chapterId).get(Source.SERVER).await()
+
+        val refs = mutableListOf<DocumentReference>()
+        subChSnap.documents.forEach { refs.add(it.reference) }
+        lessonsSnap.documents.forEach { refs.add(it.reference) }
+        examsSnap.documents.forEach { refs.add(it.reference) }
+        qnaSnap.documents.forEach { refs.add(it.reference) }
+        attemptsSnap.documents.forEach { refs.add(it.reference) }
+        questionsSnap.documents.forEach { refs.add(it.reference) }
+        refs.add(chaptersRef(courseId, subjectId, subSubjectId).document(chapterId))
+        deleteDocRefs(refs)
+    }
+
+    private suspend fun deleteSubSubjectCascadeInternal(
+        courseId: String,
+        subjectId: String,
+        subSubjectId: String
+    ) {
+        val chaptersSnap = chaptersRef(courseId, subjectId, subSubjectId).get(Source.SERVER).await()
+        chaptersSnap.documents.forEach { ch ->
+            deleteChapterCascadeInternal(courseId, subjectId, subSubjectId, ch.id)
+        }
+        subSubjectsRef(courseId, subjectId).document(subSubjectId).delete().await()
+    }
+
+    private suspend fun deleteSubjectCascadeInternal(
+        courseId: String,
+        subjectId: String
+    ) {
+        val subSubjectsSnap = subSubjectsRef(courseId, subjectId).get(Source.SERVER).await()
+        subSubjectsSnap.documents.forEach { ss ->
+            deleteSubSubjectCascadeInternal(courseId, subjectId, ss.id)
+        }
+        subjectsRef(courseId).document(subjectId).delete().await()
+    }
+
+    private suspend fun deleteCourseCascadeInternal(courseId: String) {
+        val subjectsSnap = subjectsRef(courseId).get(Source.SERVER).await()
+        subjectsSnap.documents.forEach { subj ->
+            deleteSubjectCascadeInternal(courseId, subj.id)
+        }
+        val enrollmentsSnap = db.collection("enrollments")
+            .whereEqualTo("courseId", courseId).get(Source.SERVER).await()
+        val attemptsSnap = db.collection("examAttempts")
+            .whereEqualTo("courseId", courseId).get(Source.SERVER).await()
+        val questionsSnap = db.collection("questions")
+            .whereEqualTo("courseId", courseId).get(Source.SERVER).await()
+
+        val refs = mutableListOf<DocumentReference>()
+        enrollmentsSnap.documents.forEach { refs.add(it.reference) }
+        attemptsSnap.documents.forEach { refs.add(it.reference) }
+        questionsSnap.documents.forEach { refs.add(it.reference) }
+        refs.add(db.collection("courses").document(courseId))
+        deleteDocRefs(refs)
+    }
+
+    suspend fun resetDatabase(): Result<String> {
+        return try {
+            requireUserId()
+            val coursesSnap = db.collection("courses").get(Source.SERVER).await()
+            coursesSnap.documents.forEach { c ->
+                deleteCourseCascadeInternal(c.id)
+            }
+            val enrollmentsSnap = db.collection("enrollments").get(Source.SERVER).await()
+            val attemptsSnap = db.collection("examAttempts").get(Source.SERVER).await()
+            val questionsSnap = db.collection("questions").get(Source.SERVER).await()
+
+            val leftoverRefs = mutableListOf<DocumentReference>()
+            enrollmentsSnap.documents.forEach { leftoverRefs.add(it.reference) }
+            attemptsSnap.documents.forEach { leftoverRefs.add(it.reference) }
+            questionsSnap.documents.forEach { leftoverRefs.add(it.reference) }
+            deleteDocRefs(leftoverRefs)
+
+            Result.success(
+                "Database reset complete (${coursesSnap.size()} courses, ${enrollmentsSnap.size()} enrollments, ${attemptsSnap.size()} scores, ${questionsSnap.size()} Q&A deleted)."
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "resetDatabase")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun pruneExpiredExamAttempts(forAdmin: Boolean): Result<Int> {
+        return try {
+            val uid = requireUserId()
+            val cutoffMs = System.currentTimeMillis() - EXAM_SCORE_RETENTION_MS
+            val cutoff = Timestamp(Date(cutoffMs))
+            val expiredDocs = if (forAdmin) {
+                db.collection("examAttempts")
+                    .whereLessThan("submittedAt", cutoff)
+                    .get(Source.SERVER)
+                    .await()
+                    .documents
+            } else {
+                db.collection("examAttempts")
+                    .whereEqualTo("userId", uid)
+                    .get(Source.SERVER)
+                    .await()
+                    .documents
+                    .filter { doc ->
+                        val ts = doc.getTimestamp("submittedAt")
+                        ts != null && ts.toDate().time < cutoffMs
+                    }
+            }
+            if (expiredDocs.isNotEmpty()) {
+                deleteDocRefs(expiredDocs.map { it.reference })
+            }
+            Result.success(expiredDocs.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "examAttempts")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshServerSnapshot(
+        courseId: String? = null,
+        subjectId: String? = null,
+        subSubjectId: String? = null,
+        chapterId: String? = null,
+        isAdmin: Boolean = false
+    ): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            db.collection("courses").get(Source.SERVER).await()
+            db.collection("enrollments").whereEqualTo("userId", uid).get(Source.SERVER).await()
+            if (!courseId.isNullOrBlank()) {
+                subjectsRef(courseId).get(Source.SERVER).await()
+                if (!subjectId.isNullOrBlank()) {
+                    subSubjectsRef(courseId, subjectId).get(Source.SERVER).await()
+                    if (!subSubjectId.isNullOrBlank()) {
+                        chaptersRef(courseId, subjectId, subSubjectId).get(Source.SERVER).await()
+                        if (!chapterId.isNullOrBlank()) {
+                            subChaptersRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+                            lessonsRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+                            examsRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+                            chapterQnaRef(courseId, subjectId, subSubjectId, chapterId).get(Source.SERVER).await()
+                        }
+                    }
+                }
+            }
+            pruneExpiredExamAttempts(forAdmin = isAdmin)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "refresh")
+            Result.failure(e)
+        }
     }
 
     suspend fun setActiveCourse(courseId: String): Result<Unit> {
@@ -302,7 +520,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         val ref = db.collection("courses").document(courseId)
         return try {
             requireUserId()
-            ref.delete().await()
+            deleteCourseCascadeInternal(courseId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -405,7 +623,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         val ref = subjectsRef(courseId).document(subjectId)
         return try {
             requireUserId()
-            ref.delete().await()
+            deleteSubjectCascadeInternal(courseId, subjectId)
             if (currentSubjectCount > 0) {
                 db.collection("courses").document(courseId).update(
                     mapOf(
@@ -517,7 +735,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         val ref = subSubjectsRef(courseId, subjectId).document(subSubjectId)
         return try {
             requireUserId()
-            ref.delete().await()
+            deleteSubSubjectCascadeInternal(courseId, subjectId, subSubjectId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -638,7 +856,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         val ref = chaptersRef(courseId, subjectId, subSubjectId).document(chapterId)
         return try {
             requireUserId()
-            ref.delete().await()
+            deleteChapterCascadeInternal(courseId, subjectId, subSubjectId, chapterId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -768,7 +986,7 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         val ref = subChaptersRef(courseId, subjectId, subSubjectId, chapterId).document(subChapterId)
         return try {
             requireUserId()
-            ref.delete().await()
+            deleteSubChapterCascadeInternal(courseId, subjectId, subSubjectId, chapterId, subChapterId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1168,7 +1386,11 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         val ref = examsRef(courseId, subjectId, subSubjectId, chapterId).document(examId)
         return try {
             requireUserId()
-            ref.delete().await()
+            val attemptsSnap = db.collection("examAttempts")
+                .whereEqualTo("examId", examId).get(Source.SERVER).await()
+            val refs = mutableListOf<DocumentReference>(ref)
+            attemptsSnap.documents.forEach { refs.add(it.reference) }
+            deleteDocRefs(refs)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1227,14 +1449,19 @@ class EduWorldRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    // --- Exam Attempts (Filtered to owner UID) ---
+    // --- Exam Attempts (Filtered to owner UID, 7-day retention) ---
     fun observeExamAttempts(uid: String): Flow<List<ExamAttempt>> = flow {
         require(uid.isNotBlank())
         emitAll(
             db.collection("examAttempts")
                 .whereEqualTo("userId", uid)
                 .snapshots()
-                .map { snap -> snap.toObjects(ExamAttempt::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .map { snap ->
+                    val cutoffMs = System.currentTimeMillis() - EXAM_SCORE_RETENTION_MS
+                    snap.toObjects(ExamAttempt::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.submittedAt == null || it.submittedAt.toDate().time >= cutoffMs }
+                        .sortedByDescending { it.submittedAt?.seconds ?: 0L }
+                }
                 .handleStreamError(OperationType.LIST, "examAttempts", uid)
         )
     }

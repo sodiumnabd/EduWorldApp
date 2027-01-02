@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,11 +50,14 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.LoadingSection
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoursesScreen(
     coursesState: UiState<List<Course>>,
     enrolledCourseIds: Set<String>,
     onSelectCourseToEnroll: (Course) -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -149,51 +156,66 @@ fun CoursesScreen(
                 }
             }
 
-            when (coursesState) {
-                is UiState.Loading -> LoadingSection("Loading courses...")
-                is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorBannerCard(coursesState.message) }
-                is UiState.Success -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize()
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when (coursesState) {
+                    is UiState.Loading -> LoadingSection("Loading courses...")
+                    is UiState.Error -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
                     ) {
-                        if (availableCourses.isEmpty()) {
-                            item(key = "all_enrolled") {
-                                EmptyStateCard(
-                                    icon = Icons.Rounded.CheckCircle,
-                                    title = if (allCourses.isEmpty()) "No courses yet" else "All courses enrolled",
-                                    subtitle = if (allCourses.isEmpty())
-                                        "Courses added by the admin will appear here."
-                                    else
-                                        "You are enrolled in every available course. Switch courses from the Home screen."
-                                )
+                        ErrorBannerCard(coursesState.message)
+                    }
+                    is UiState.Success -> {
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (availableCourses.isEmpty()) {
+                                item(key = "all_enrolled") {
+                                    EmptyStateCard(
+                                        icon = Icons.Rounded.CheckCircle,
+                                        title = if (allCourses.isEmpty()) "No courses yet" else "All courses enrolled",
+                                        subtitle = if (allCourses.isEmpty())
+                                            "Courses added by the admin will appear here."
+                                        else
+                                            "You are enrolled in every available course. Switch courses from the Home screen."
+                                    )
+                                }
+                            } else if (filteredCourses.isEmpty()) {
+                                item(key = "empty_search") {
+                                    EmptyStateCard(
+                                        icon = Icons.Rounded.SearchOff,
+                                        title = "No matching courses",
+                                        subtitle = "Try clearing your search or choosing another category.",
+                                        actionLabel = if (searchQuery.isNotEmpty() || selectedCategory != "All") "Reset Filters" else null,
+                                        onAction = {
+                                            searchQuery = ""
+                                            selectedCategory = "All"
+                                        }
+                                    )
+                                }
+                            } else {
+                                items(filteredCourses, key = { it.id }) { course ->
+                                    CourseCatalogCard(
+                                        course = course,
+                                        isEnrolled = false,
+                                        onActionClick = { onSelectCourseToEnroll(course) },
+                                        onCardClick = { onSelectCourseToEnroll(course) }
+                                    )
+                                }
                             }
-                        } else if (filteredCourses.isEmpty()) {
-                            item(key = "empty_search") {
-                                EmptyStateCard(
-                                    icon = Icons.Rounded.SearchOff,
-                                    title = "No matching courses",
-                                    subtitle = "Try clearing your search or choosing another category.",
-                                    actionLabel = if (searchQuery.isNotEmpty() || selectedCategory != "All") "Reset Filters" else null,
-                                    onAction = {
-                                        searchQuery = ""
-                                        selectedCategory = "All"
-                                    }
-                                )
-                            }
-                        } else {
-                            items(filteredCourses, key = { it.id }) { course ->
-                                CourseCatalogCard(
-                                    course = course,
-                                    isEnrolled = false,
-                                    onActionClick = { onSelectCourseToEnroll(course) },
-                                    onCardClick = { onSelectCourseToEnroll(course) }
-                                )
-                            }
-                        }
 
-                        item(key = "courses_bottom_space") { Spacer(Modifier.height(16.dp)) }
+                            item(key = "courses_bottom_space") { Spacer(Modifier.height(16.dp)) }
+                        }
                     }
                 }
             }

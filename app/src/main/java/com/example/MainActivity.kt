@@ -336,6 +336,7 @@ private fun EduWorldGoogleHost(
 
     val isAdmin by vm.isAdmin.collectAsStateWithLifecycle()
     val isBusy by vm.isBusy.collectAsStateWithLifecycle()
+    val isRefreshing by vm.isRefreshing.collectAsStateWithLifecycle()
     val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()
     val profileState by vm.profileState.collectAsStateWithLifecycle()
     val coursesState by vm.coursesState.collectAsStateWithLifecycle()
@@ -404,6 +405,9 @@ private fun EduWorldGoogleHost(
         isDarkMode = isDarkMode,
         onToggleDarkMode = onToggleDarkMode,
         isBusy = isBusy,
+        isRefreshing = isRefreshing,
+        onRefresh = vm::refreshData,
+        onResetDatabase = vm::resetDatabase,
         billingState = billingState,
         billingCompletedTick = billingCompletedTick,
         resolvePriceLabel = { course ->
@@ -495,6 +499,9 @@ private fun EduWorldShellContent(
     isDarkMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
     isBusy: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onResetDatabase: () -> Unit,
     billingState: BillingUiState,
     billingCompletedTick: Int,
     resolvePriceLabel: (Course) -> String?,
@@ -765,7 +772,9 @@ private fun EduWorldShellContent(
                                         }
                                         isCheckingUpdate = false
                                     }
-                                }
+                                },
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh
                             )
 
                             is AppOverlay.CourseEnroll -> CourseEnrollScreen(
@@ -792,7 +801,9 @@ private fun EduWorldShellContent(
                                 onSelectSubject = { subj ->
                                     onSelectSubject(current.course.id, subj.id)
                                     overlay = AppOverlay.SubSubjects(current.course, subj)
-                                }
+                                },
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh
                             )
 
                             is AppOverlay.SubSubjects -> SubSubjectsScreen(
@@ -803,7 +814,9 @@ private fun EduWorldShellContent(
                                 onSelectSubSubject = { ss ->
                                     onSelectSubSubject(current.course.id, current.subject.id, ss.id)
                                     overlay = AppOverlay.Chapters(current.course, current.subject, ss)
-                                }
+                                },
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh
                             )
 
                             is AppOverlay.Chapters -> ChaptersScreen(
@@ -831,7 +844,9 @@ private fun EduWorldShellContent(
                                             term = term
                                         )
                                     )
-                                }
+                                },
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh
                             )
 
                             is AppOverlay.ChapterDetail -> ChapterDetailScreen(
@@ -855,7 +870,9 @@ private fun EduWorldShellContent(
                                 onOpenStudyNotes = { lesson ->
                                     overlay = AppOverlay.StudyNotes(lesson = lesson, returnOverlay = current)
                                 },
-                                onRecordExamAttempt = onRecordExamAttempt
+                                onRecordExamAttempt = onRecordExamAttempt,
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh
                             )
 
                             is AppOverlay.StudyNotes -> {
@@ -936,7 +953,9 @@ private fun EduWorldShellContent(
                                                 overlay = AppOverlay.SubSubjects(course, subj)
                                             },
                                             onGoToCoursesTab = { selectedTab = 1 },
-                                            onOpenAdminPanel = { selectedTab = 3 }
+                                            onOpenAdminPanel = { selectedTab = 3 },
+                                            isRefreshing = isRefreshing,
+                                            onRefresh = onRefresh
                                         )
 
                                         1 -> CoursesScreen(
@@ -945,7 +964,9 @@ private fun EduWorldShellContent(
                                             onSelectCourseToEnroll = { course ->
                                                 onClearBillingState()
                                                 overlay = AppOverlay.CourseEnroll(course)
-                                            }
+                                            },
+                                            isRefreshing = isRefreshing,
+                                            onRefresh = onRefresh
                                         )
 
                                         2 -> QnaScreen(
@@ -1001,7 +1022,10 @@ private fun EduWorldShellContent(
                                                 onDeleteExam = onDeleteExam,
                                                 onLoadStarterCurriculum = onLoadStarterCurriculum,
                                                 onClose = { selectedTab = 0 },
-                                                showBackAtRoot = false
+                                                showBackAtRoot = false,
+                                                isRefreshing = isRefreshing,
+                                                onRefresh = onRefresh,
+                                                onResetDatabase = onResetDatabase
                                             )
                                         }
                                     }

@@ -25,10 +25,12 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.LoadingSection
 import com.example.ui.components.subjectIconStyleForKey
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     isAdmin: Boolean,
@@ -57,19 +60,26 @@ fun HomeScreen(
     onOpenSubject: (Course, Subject) -> Unit,
     onGoToCoursesTab: () -> Unit,
     onOpenAdminPanel: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Box(
-        contentAlignment = Alignment.TopCenter,
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = modifier.fillMaxSize()
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxSize()
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize()
         ) {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxSize()
+            ) {
             // Compact Course Switcher at top when user has enrolled courses
             if (enrolledCourses.isNotEmpty() && activeCourse != null) {
                 item(key = "course_switcher") {
@@ -132,7 +142,8 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+                item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+            }
         }
     }
 }

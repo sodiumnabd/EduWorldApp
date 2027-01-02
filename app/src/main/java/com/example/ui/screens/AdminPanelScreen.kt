@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +95,7 @@ private enum class AdminLevel { COURSES, SUBJECTS, SUB_SUBJECTS, CHAPTERS, CHAPT
 
 private data class PendingDelete(val title: String, val message: String, val onConfirm: () -> Unit)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminPanelScreen(
     coursesState: UiState<List<Course>>,
@@ -185,6 +188,9 @@ fun AdminPanelScreen(
     onLoadStarterCurriculum: () -> Unit,
     onClose: () -> Unit,
     showBackAtRoot: Boolean = true,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
+    onResetDatabase: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // 0: Overview, 1: Curriculum, 2: Students
@@ -341,20 +347,30 @@ fun AdminPanelScreen(
                         },
                         onOpenCurriculum = { topTab = 1 },
                         onOpenStudents = { topTab = 2 },
-                        onLoadStarterCurriculum = onLoadStarterCurriculum
+                        onLoadStarterCurriculum = onLoadStarterCurriculum,
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
+                        onResetDatabase = onResetDatabase
                     )
 
                     2 -> AdminStudentsTab(
                         usersState = allUsersState,
                         enrollments = allEnrollments,
-                        attempts = allAttempts
+                        attempts = allAttempts,
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh
                     )
 
-                    else -> LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    else -> PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
                         item(key = "curriculum_search") {
                             OutlinedTextField(
                                 value = searchQuery,
@@ -437,8 +453,8 @@ fun AdminPanelScreen(
                                                     onDuplicate = { onDuplicateCourse(c, sorted.size) },
                                                     onDelete = {
                                                         pendingDelete = PendingDelete(
-                                                            title = "Delete Course?",
-                                                            message = "Delete \"${c.title}\" from EduWorld?",
+                                                            title = "Delete Course Forever?",
+                                                            message = "Permanently delete \"${c.title}\" and ALL its subjects, sub-subjects, chapters, sub-chapters, classes, exams, Q&A, enrollments, and scores from the database forever?",
                                                             onConfirm = { onDeleteCourse(c.id) }
                                                         )
                                                     },
@@ -487,8 +503,8 @@ fun AdminPanelScreen(
                                                 onDuplicate = { onSaveSubject(c.id, null, "${s.title} (Copy)", s.description, s.iconKey, sorted.size) },
                                                 onDelete = {
                                                     pendingDelete = PendingDelete(
-                                                        title = "Delete Subject?",
-                                                        message = "Remove \"${s.title}\" from ${c.title}?",
+                                                        title = "Delete Subject Forever?",
+                                                        message = "Permanently delete \"${s.title}\" and ALL its sub-subjects, chapters, sub-chapters, classes, exams, Q&A, and scores from the database forever?",
                                                         onConfirm = { onDeleteSubject(c.id, s.id, sorted.size) }
                                                     )
                                                 },
@@ -537,8 +553,8 @@ fun AdminPanelScreen(
                                                 onDuplicate = { onSaveSubSubject(c.id, s.id, null, "${ss.title} (Copy)", ss.summary, sorted.size) },
                                                 onDelete = {
                                                     pendingDelete = PendingDelete(
-                                                        title = "Delete Sub-Subject?",
-                                                        message = "Remove \"${ss.title}\" from ${s.title}?",
+                                                        title = "Delete Sub-Subject Forever?",
+                                                        message = "Permanently delete \"${ss.title}\" and ALL its chapters, sub-chapters, classes, exams, Q&A, and scores from the database forever?",
                                                         onConfirm = { onDeleteSubSubject(c.id, s.id, ss.id) }
                                                     )
                                                 },
@@ -601,8 +617,8 @@ fun AdminPanelScreen(
                                                     },
                                                     onDelete = {
                                                         pendingDelete = PendingDelete(
-                                                            title = "Delete Chapter?",
-                                                            message = "Remove \"${ch.title}\"?",
+                                                            title = "Delete Chapter Forever?",
+                                                            message = "Permanently delete \"${ch.title}\" and ALL its sub-chapters, classes, exams, Q&A, and scores from the database forever?",
                                                             onConfirm = { onDeleteChapter(c.id, s.id, ss.id, ch.id) }
                                                         )
                                                     },
@@ -630,7 +646,7 @@ fun AdminPanelScreen(
                                 val allExams = (examsState as? UiState.Success)?.data ?: emptyList()
                                 val allQna = (chapterQnaState as? UiState.Success)?.data ?: emptyList()
                                 val termSubChapters = allSubChapters.filter { it.academicTerm == selectedTerm }
-                                val validSubChapterIds = allSubChapters.map { it.id }.toSet()
+                                val hasSubChapters = termSubChapters.isNotEmpty()
                                 val termLessons = allLessons.filter { it.academicTerm == selectedTerm }
                                 val termExams = allExams.filter { it.academicTerm == selectedTerm }
                                 val termQna = allQna.filter { it.academicTerm == selectedTerm }
@@ -647,31 +663,39 @@ fun AdminPanelScreen(
                                             Spacer(Modifier.width(6.dp))
                                             Text("Add Sub-Chapter")
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            FilledTonalButton(
-                                                onClick = { editingLesson = null; showLessonDialog = true },
-                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                            ) {
-                                                Icon(Icons.Rounded.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                                Text("Add Class")
+                                        if (!hasSubChapters) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                FilledTonalButton(
+                                                    onClick = { editingLesson = null; showLessonDialog = true },
+                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Add Class")
+                                                }
+                                                FilledTonalButton(
+                                                    onClick = { editingExam = null; showExamBuilder = true },
+                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_add_exam_button")
+                                                ) {
+                                                    Icon(Icons.Rounded.Quiz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Add Exam")
+                                                }
                                             }
-                                            FilledTonalButton(
-                                                onClick = { editingExam = null; showExamBuilder = true },
-                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_add_exam_button")
+                                            OutlinedButton(
+                                                onClick = { editingChapterQna = null; showChapterQnaDialog = true },
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_add_chapter_qna_button")
                                             ) {
-                                                Icon(Icons.Rounded.Quiz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Add Exam")
+                                                Text("Add Official Q&A")
                                             }
-                                        }
-                                        OutlinedButton(
-                                            onClick = { editingChapterQna = null; showChapterQnaDialog = true },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_add_chapter_qna_button")
-                                        ) {
-                                            Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Add Official Q&A")
+                                        } else {
+                                            Text(
+                                                text = "Open a sub-chapter below to manage its classes, exams & Q&A.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                 }
@@ -713,8 +737,8 @@ fun AdminPanelScreen(
                                                     },
                                                     onDelete = {
                                                         pendingDelete = PendingDelete(
-                                                            title = "Delete Sub-Chapter?",
-                                                            message = "Remove \"${sc.title}\"? Any items inside will stay accessible under the chapter.",
+                                                            title = "Delete Sub-Chapter Forever?",
+                                                            message = "Permanently delete \"${sc.title}\" and ALL its classes, exams, Q&A, and exam scores from the database forever?",
                                                             onConfirm = { onDeleteSubChapter(c.id, s.id, ss.id, ch.id, sc.id) }
                                                         )
                                                     },
@@ -729,17 +753,12 @@ fun AdminPanelScreen(
                                     }
                                 }
 
-                                val generalLessons = termLessons.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
-                                val generalExams = termExams.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
-                                val generalQna = termQna.filter { it.subChapterId.isBlank() || it.subChapterId !in validSubChapterIds }
-                                val sectionPrefix = if (termSubChapters.isNotEmpty()) "Unassigned" else selectedTerm.label
-
-                                if (generalLessons.isNotEmpty() || termSubChapters.isEmpty()) {
+                                if (!hasSubChapters) {
                                     item {
                                         Spacer(Modifier.height(4.dp))
-                                        Text("$sectionPrefix Classes", style = MaterialTheme.typography.titleMedium)
+                                        Text("${selectedTerm.label} Classes", style = MaterialTheme.typography.titleMedium)
                                     }
-                                    val visLessons = generalLessons.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                    val visLessons = termLessons.filter { q.isBlank() || it.title.lowercase().contains(q) }
                                     val canReorderLessons = q.isBlank()
                                     if (visLessons.isEmpty()) {
                                         item { Text("No classes added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -765,22 +784,20 @@ fun AdminPanelScreen(
                                                 },
                                                 onDelete = {
                                                     pendingDelete = PendingDelete(
-                                                        title = "Delete Class?",
-                                                        message = "Remove \"${l.title}\"?",
+                                                        title = "Delete Class Forever?",
+                                                        message = "Permanently delete \"${l.title}\" from the database?",
                                                         onConfirm = { onDeleteLesson(c.id, s.id, ss.id, ch.id, l.id) }
                                                     )
                                                 }
                                             )
                                         }
                                     }
-                                }
 
-                                if (generalExams.isNotEmpty() || termSubChapters.isEmpty()) {
                                     item {
                                         Spacer(Modifier.height(4.dp))
-                                        Text("$sectionPrefix MCQ Exams", style = MaterialTheme.typography.titleMedium)
+                                        Text("${selectedTerm.label} MCQ Exams", style = MaterialTheme.typography.titleMedium)
                                     }
-                                    val visExams = generalExams.filter { q.isBlank() || it.title.lowercase().contains(q) }
+                                    val visExams = termExams.filter { q.isBlank() || it.title.lowercase().contains(q) }
                                     if (visExams.isEmpty()) {
                                         item { Text("No exams added for ${selectedTerm.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     } else {
@@ -799,22 +816,20 @@ fun AdminPanelScreen(
                                                 },
                                                 onDelete = {
                                                     pendingDelete = PendingDelete(
-                                                        title = "Delete Exam?",
-                                                        message = "Remove \"${e.title}\"?",
+                                                        title = "Delete Exam Forever?",
+                                                        message = "Permanently delete \"${e.title}\" and ALL its student scores from the database forever?",
                                                         onConfirm = { onDeleteExam(c.id, s.id, ss.id, ch.id, e.id) }
                                                     )
                                                 }
                                             )
                                         }
                                     }
-                                }
 
-                                if (generalQna.isNotEmpty() || termSubChapters.isEmpty()) {
                                     item {
                                         Spacer(Modifier.height(4.dp))
-                                        Text("$sectionPrefix Official Q&A", style = MaterialTheme.typography.titleMedium)
+                                        Text("${selectedTerm.label} Official Q&A", style = MaterialTheme.typography.titleMedium)
                                     }
-                                    val visQna = generalQna.filter {
+                                    val visQna = termQna.filter {
                                         q.isBlank() || it.question.lowercase().contains(q) || it.answer.lowercase().contains(q)
                                     }
                                     val canReorderQna = q.isBlank()
@@ -836,8 +851,8 @@ fun AdminPanelScreen(
                                                 },
                                                 onDelete = {
                                                     pendingDelete = PendingDelete(
-                                                        title = "Delete Q&A?",
-                                                        message = "Remove this official Q&A pair?",
+                                                        title = "Delete Q&A Forever?",
+                                                        message = "Permanently delete this official Q&A pair from the database?",
                                                         onConfirm = { onDeleteChapterQna(c.id, s.id, ss.id, ch.id, qa.id) }
                                                     )
                                                 }
@@ -952,8 +967,8 @@ fun AdminPanelScreen(
                                             },
                                             onDelete = {
                                                 pendingDelete = PendingDelete(
-                                                    title = "Delete Exam?",
-                                                    message = "Remove \"${e.title}\"?",
+                                                    title = "Delete Exam Forever?",
+                                                    message = "Permanently delete \"${e.title}\" and ALL its student scores from the database forever?",
                                                     onConfirm = { onDeleteExam(c.id, s.id, ss.id, ch.id, e.id) }
                                                 )
                                             }
@@ -997,6 +1012,7 @@ fun AdminPanelScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
